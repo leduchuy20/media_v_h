@@ -2,7 +2,7 @@
    Luật: không innerHTML, không <style>/setAttribute('style') — YouTube, Facebook chặn bằng CSP / Trusted Types. */
 (function () {
   'use strict';
-  const PHIEN_BAN = '0.3.0';
+  const PHIEN_BAN = '0.3.1';
   const KHOA = '__trinhPhat';
   if (window[KHOA]) { window[KHOA].goi(); return; }
   const TUY_CHON = window.__trinhPhatTuyChon || {};
@@ -647,7 +647,13 @@
     nghe(v, 'loadedmetadata', () => { U.ten.textContent = v.dataset.ten || document.title; });
     nghe(window, 'keydown', phim, true); nghe(window, 'pagehide', luuCho);
     let daVao = false;   // sự kiện thoát fullscreen của video trước có thể tới muộn, đừng để nó đóng video mới
-    nghe(document, 'fullscreenchange', () => { if (S.mo && daVao && khungFS.getAttribute('data-tp-khung') === '' && !khungFS.matches(':fullscreen')) dong(); });
+    let gianh = 0;
+    nghe(document, 'fullscreenchange', () => {
+      if (!S.mo || !daVao || khungFS.getAttribute('data-tp-khung') !== '') return;
+      if (!khungFS.matches(':fullscreen')) { dong(); return; }
+      // Trang đưa khung khác lên trên (JW Player...): bỏ đúng lớp đó, lớp của mình nằm ngay dưới
+      if (khungFS.getRootNode().fullscreenElement !== khungFS && gianh++ < 5) { nhatKyLoi.push('Trang giành toàn màn hình'); document.exitFullscreen().catch(() => {}); }
+    });
     const dong_ho = setInterval(nhip, 200);
     hSau.push(() => { clearInterval(dong_ho); v.controls = coDK; v.removeAttribute('data-tp-video'); khungFS.removeAttribute('data-tp-khung');
       ['--tp-sang', '--tp-khung'].forEach(x => v.style.removeProperty(x)); lop.remove(); });
@@ -759,8 +765,13 @@
   }
 
   window[KHOA] = { goi, mo: moTrinhPhat, dong, napPhuDe, docPhuDe, giaiMa, trangThai: S, xepHang, thongTin, bao: c => S.mo && bao(c, 1500), xoaPhuDe() { S.phuDe = []; S.tenPD = ''; } };
-  veNut();
-  setInterval(() => { if (!S.mo && !document.hidden) veNut(); }, 1000);
+  function batDau() { veNut(); setInterval(() => { if (!S.mo && !document.hidden) veNut(); }, 1000); }
+  document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', batDau, { once: true }) : batDau();
+  // JW Player tự vào toàn màn hình khi máy xoay ngang, đè lên trình phát của mình. Lúc đang mở thì giữ sự kiện xoay lại.
+  // screen.orientation gọi listener theo thứ tự đăng ký, nên phải đăng ký trước trang (@run-at document-start)
+  const giuXoay = e => { if (S.mo) e.stopImmediatePropagation(); };
+  try { screen.orientation.addEventListener('change', giuXoay, true); } catch (e) {}
+  addEventListener('orientationchange', giuXoay, true);
   document.addEventListener('play', e => {   // phát do người dùng bấm, không tính video tự chạy
     if (e.target.tagName === 'VIDEO' && navigator.userActivation && navigator.userActivation.isActive) vuaCham = { v: e.target, t: Date.now() };
     if (!S.mo) veNut();

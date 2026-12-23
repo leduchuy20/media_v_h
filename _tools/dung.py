@@ -30,7 +30,7 @@ DAU = f"""// ==UserScript==
 // @updateURL    {LINK_SCRIPT}
 // @downloadURL  {LINK_SCRIPT}
 // @match        *://*/*
-// @run-at       document-idle
+// @run-at       document-start
 // @grant        none
 // ==/UserScript==
 """
