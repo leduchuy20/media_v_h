@@ -18,6 +18,9 @@ const KHAC = {
   '/doi': '<div class=mot><video id=m src=/a.webm playsinline style="width:400px;height:180px"></video></div><div class=hai><video id=h src=/b.webm playsinline style="width:400px;height:180px"></video></div>',
   // Như JW Player 8: màn hình xoay ngang lúc đang phát thì trang tự đưa khung của nó lên toàn màn hình
   '/jw': '<div id=jw style="position:relative;height:220px"><div class=wrap><div class=media style="height:220px"><video id=m src=/a.webm muted autoplay playsinline style="width:400px;height:200px"></video></div><div class=dk style="position:absolute;bottom:0;color:red;background:#fff">DK JW</div><div class=jw-captions style="position:absolute;bottom:20px"></div></div></div><script>window.goiJW=0;let k=0;setInterval(()=>{document.querySelector(".jw-captions").innerHTML="<div><span>Câu  thứ "+(++k%2?"nhất":"hai")+"</span></div><div>dòng dưới</div>"},700);const v=document.querySelector("video");screen.orientation.addEventListener("change",()=>{goiJW++;if(!v.paused)document.getElementById("jw").requestFullscreen()})</script>',
+  // Phụ đề trang tự vẽ: mỗi câu 3 giây, nghỉ 0,5 giây cuối
+  '/ve': '<div style="height:200px"><video id=m src=/b.webm muted playsinline style="width:400px;height:200px"></video><div class=vjs-text-track-display></div></div><script>const v=document.querySelector("video"),o=document.querySelector(".vjs-text-track-display");(function f(){const t=v.currentTime,x=t%3<2.5?"Câu số "+Math.floor(t/3):"";if(o.textContent!==x)o.textContent=x;requestAnimationFrame(f)})()</script>',
+  '/track': '<video id=m src=/b.webm muted playsinline style="width:400px;height:200px"></video><script>const k=document.querySelector("video").addTextTrack("subtitles","Anh","en");k.mode="hidden";for(let i=0;i<10;i++)k.addCue(new VTTCue(i*4,i*4+3,"T"+i))</script>',
   '/khoa': '<video id=m src=/a.webm muted autoplay playsinline style="width:400px;height:200px"></video><script>const v=document.querySelector("video");let x=0;v.addEventListener("timeupdate",()=>{if(!v.seeking&&v.currentTime<x+2)x=Math.max(x,v.currentTime)});v.addEventListener("seeking",()=>{if(v.currentTime>x+2)v.currentTime=x});v.addEventListener("ratechange",()=>{if(v.playbackRate!==1)v.playbackRate=1})</script>',
   '/hong': '<video id=m src=/a.webm muted autoplay playsinline style="width:400px;height:200px"></video>',
   '/chua': '<video style="width:400px;height:200px"></video>'
@@ -217,6 +220,46 @@ dung('Script chạy sớm: trang không nhận được sự kiện xoay, không
 await p.evaluate(() => __trinhPhat.dong()); await cho(400); dung('Chạy sớm: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
 p = await trang('/yt', 'som'); await cho(500); await p.locator('tp-nut .noi').tap(); await cho(700);
 dung('Chạy sớm trên trang CSP chặt: nút hiện và mở được', await p.evaluate(() => !!document.fullscreenElement) && p.loi.length === 0, p.loi.join(' | ')); await p.close();
+
+// 3e. Lặp và nhảy theo câu phụ đề
+const srtCau = Array.from({ length: 12 }, (_, i) => { const g = x => '00:00:' + x.toFixed(3).padStart(6, '0').replace('.', ','); return `${i + 1}\n${g(i * 4 + 1)} --> ${g(i * 4 + 3)}\nCâu ${i + 1}\n\n${i + 1}\n${g(i * 4 + 1)} --> ${g(i * 4 + 3)}\nDòng Anh ${i + 1}\n`; }).join('\n');
+// Theo dõi từng khung hình để biết đoạn lặp có lấn sang chỗ khác không
+const doLap = (p, ms) => p.evaluate(ms => new Promise(k => { const v = document.querySelector('video'), h = performance.now() + ms; let n = 1e9, x = 0, vong = 0, cu = v.currentTime; (function f() { const t = v.currentTime; n = Math.min(n, t); x = Math.max(x, t); if (t < cu - 0.5) vong++; cu = t; performance.now() < h ? requestAnimationFrame(f) : k([+n.toFixed(2), +x.toFixed(2), vong]); })(); }), ms);
+const bam = (p, nhan) => p.L(`[aria-label="${nhan}"]`).evaluate(b => b.click());
+const [TRUOC, LAP, SAU] = ['Câu phụ đề trước', 'Lặp câu phụ đề này', 'Câu phụ đề sau'];
+p = await trang('/dai', true); await mo(p); await p.V('(v.play(),1)'); await cho(300);
+dung('Chưa có phụ đề thì không hiện nút câu', !await p.L('.cau').isVisible());
+await p.L('input[type=file]').setInputFiles({ name: 'cau.srt', mimeType: '', buffer: Buffer.from(srtCau) }); await cho(500);
+dung('Có phụ đề thì hiện nút câu', await p.L('.cau').isVisible());
+if (ANH) { await p.V('(v.currentTime=5.2,1)'); await cho(400); await p.screenshot({ path: ANH + '/15-cau-ngang.png' }); }
+await p.V('(v.pause(),v.currentTime=6.8,1)'); await cho(300);
+await bam(p, TRUOC); await cho(250); let cau1 = await p.V('v.currentTime'); await bam(p, TRUOC); await cho(250); let cau0 = await p.V('v.currentTime'); await bam(p, SAU); await bam(p, SAU); await cho(250); let cau3 = await p.V('v.currentTime');
+dung('Câu trước: về đầu câu này rồi câu trước nữa; câu sau: đi tiếp', Math.abs(cau1 - 5) < .1 && Math.abs(cau0 - 1) < .1 && Math.abs(cau3 - 9) < .1, [cau1, cau0, cau3]);
+dung('Song ngữ cùng lúc tính một câu', await p.L('.bao').textContent() === 'Câu 3/12' && await p.L('.pd').textContent() === 'Câu 3\nDòng Anh 3', await p.L('.bao').textContent());
+await bam(p, LAP); await p.V('(v.play(),1)'); await cho(200); let l = await doLap(p, 5200);
+dung('Lặp câu giữ đúng trong câu', l[0] >= 8.95 && l[1] <= 11.12 && l[2] >= 2, l);
+await bam(p, SAU); await cho(200); l = await doLap(p, 2800); dung('Đang lặp, sang câu sau thì lặp câu đó', l[0] >= 12.95 && l[1] <= 15.12 && l[2] >= 1, l);
+await p.evaluate(() => __trinhPhat.trangThai.lech = 1); await cho(500); l = await doLap(p, 2600); dung('Đổi độ trễ thì đoạn lặp dời theo', l[0] >= 13.9 && l[1] <= 16.12, l);
+await p.evaluate(() => { __trinhPhat.trangThai.lech = 0; __trinhPhat.trangThai.v.playbackRate = 1; }); await cho(300);
+await p.V('(v.playbackRate,1)'); await bam(p, 'Tốc độ phát'); await p.L('[data-x="2"]').evaluate(b => b.click()); await cho(300); l = await doLap(p, 2500); dung('Lặp câu ở 2x không lấn quá xa', l[1] <= 15.25 && l[2] >= 2, l); await p.L('[data-x="1"]').evaluate(b => b.click());
+await bam(p, 'Lặp đoạn A-B'); dung('Bấm A-B thì tắt lặp câu, đặt điểm A', await p.evaluate(() => { const s = __trinhPhat.trangThai; return s.cau === null && s.a != null && s.b === null; })); await bam(p, 'Lặp đoạn A-B').catch(() => {}); 
+await p.evaluate(() => { const s = __trinhPhat.trangThai; s.a = s.b = null; });
+await bam(p, LAP); await bam(p, LAP); await p.V('(v.currentTime=14,1)'); l = await doLap(p, 2000); dung('Tắt lặp thì phát tiếp bình thường', l[1] > 15.5 && l[2] === 0, l);
+await p.V('(v.pause(),v.currentTime=45.5,1)'); await cho(200); await bam(p, SAU); await cho(200); dung('Câu cuối thì báo', await p.L('.bao').textContent() === 'Đây là câu cuối cùng');
+await p.evaluate(() => __trinhPhat.dong()); await cho(500); await p.setViewportSize({ width: 360, height: 740 }); await cho(200); await mo(p); await p.V('(v.currentTime=45.5,1)'); await cho(500);
+dung('Dọc 360px: nút câu không tràn, không đè phụ đề', await p.L('.duoi button').evaluateAll(bs => bs.every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })) && await p.evaluate(() => { const g = document.querySelector('tp-lop').shadowRoot; return g.querySelector('.pd').getBoundingClientRect().bottom <= g.querySelector('.tg').getBoundingClientRect().top; }));
+if (ANH) await p.screenshot({ path: ANH + '/16-cau-doc.png' });
+dung('Câu phụ đề: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
+p = await trang('/track', true); await mo(p); await p.V('(v.pause(),v.currentTime=9,1)'); await cho(400); await bam(p, SAU); await cho(250);
+dung('Track có sẵn của trang cũng nhảy được', Math.abs(await p.V('v.currentTime') - 12) < .1, await p.V('v.currentTime')); await p.close();
+p = await trang('/ve', true); await mo(p); await p.V('(v.currentTime=2.8,v.play(),1)'); await cho(7000);   // nghe câu 1, câu 2, đang ở câu 3
+await bam(p, SAU); dung('Phụ đề trang tự vẽ: chưa nghe thì báo', /đã nghe/.test(await p.L('.bao').textContent()));
+await bam(p, TRUOC); await cho(150); t = await p.V('v.currentTime'); if (t > 8) { await bam(p, TRUOC); await cho(150); t = await p.V('v.currentTime'); }
+dung('Phụ đề trang tự vẽ: lùi về câu đã nghe', Math.abs(t - 6) < .6, t.toFixed(2));
+await bam(p, LAP); await cho(200); l = await doLap(p, 5500); dung('Phụ đề trang tự vẽ: lặp câu đã nghe', l[0] >= 5.4 && l[1] <= 9 && l[2] >= 1, l);
+await bam(p, LAP); await p.V('(v.currentTime=14.8,1)'); await cho(1300); await bam(p, LAP); const cho1 = await p.L('.bao').textContent(); await cho(200); l = await doLap(p, 5500);
+dung('Lặp câu đang nghe dở: chờ hết câu rồi lặp', /Hết câu/.test(cho1) && l[0] >= 14.5 && l[1] <= 18.1 && l[2] >= 1, cho1 + ' ' + l);
+dung('Phụ đề trang tự vẽ: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
 
 // 4. Trang phát file trong máy
 p = await trang('/may', false); await p.setViewportSize({ width: 390, height: 844 });
