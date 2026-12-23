@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Trình phát video __PHIEN_BAN__</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;background:#141416;color:#f1f0ee;font:16px/1.55 system-ui,sans-serif}
+  main{max-width:640px;margin:auto;padding:20px 16px 48px}
+  h1{font-size:24px;line-height:1.25;margin:0 0 14px;text-wrap:balance}
+  h2{font-size:19px;margin:40px 0 4px} h3{font-size:16px;margin:22px 0 4px}
+  p{margin:4px 0 12px;color:#c4c2be} ol{margin:0 0 12px;padding-left:22px;color:#c4c2be} li{margin:5px 0} b{color:#f1f0ee}
+  [hidden]{display:none!important}
+  button{font:inherit;font-weight:600;min-height:48px;padding:8px 18px;border:0;border-radius:12px;background:#2d2d32;color:#f1f0ee;cursor:pointer;touch-action:manipulation}
+  .nutA{display:inline-flex;align-items:center;font-weight:600;min-height:48px;padding:8px 18px;border-radius:12px;background:#ffb84d;color:#1b1b1e;text-decoration:none}
+  button.chinh{background:#ffb84d;color:#1b1b1e} button:focus-visible{outline:2px solid #ffb84d;outline-offset:3px}
+  .nut{display:flex;flex-wrap:wrap;gap:10px;margin:12px 0}
+  .man{position:relative;background:#000;border-radius:14px;overflow:hidden;aspect-ratio:16/9;margin-top:14px}
+  .man video{width:100%;height:100%;display:block;object-fit:contain}
+  #ds{list-style:none;padding:0;margin:10px 0}
+  #ds button{width:100%;text-align:left;background:none;border-radius:8px;font-weight:400;overflow-wrap:anywhere;padding:8px 10px}
+  #ds button[aria-current=true]{background:#2d2d32;color:#ffb84d;font-weight:600}
+  textarea{width:100%;height:84px;background:#0d0d0e;color:#c4c2be;border:1px solid #3a3a40;border-radius:10px;font:12px/1.4 ui-monospace,monospace;padding:10px}
+  #tb{min-height:24px;color:#ffb84d} .bang{overflow-x:auto} table{border-collapse:collapse;width:100%} td{padding:8px 10px 8px 0;border-top:1px solid #2d2d32;vertical-align:top;color:#c4c2be} td:first-child{color:#f1f0ee;font-weight:600;width:42%}
+</style>
+</head>
+<body>
+<main>
+  <h1>Phát video trong máy</h1>
+  <p>Phiên bản <b>__PHIEN_BAN__</b></p>
+  <div class="nut">
+    <button class="chinh" id="nVideo" type="button">Chọn video</button>
+    <button id="nPD" type="button">Chọn phụ đề</button>
+    <button class="chinh" id="nMo" type="button" hidden>Xem toàn màn hình</button>
+  </div>
+  <div id="tb" role="status">Chọn được nhiều video một lần để phát lần lượt.</div>
+  <div class="man" id="man" hidden><video id="v" playsinline controls></video></div>
+  <ul id="ds"></ul>
+  <input type="file" id="tVideo" accept="video/*" multiple hidden>
+  <input type="file" id="tPD" hidden>
+
+  <h2>Cử chỉ khi xem</h2>
+  <div class="bang"><table>
+    <tr><td>Chạm hai lần bên trái / phải</td><td>Lùi / tới 10 giây, chạm tiếp để cộng dồn</td></tr>
+    <tr><td>Chạm hai lần ở giữa</td><td>Phát hoặc dừng</td></tr>
+    <tr><td>Giữ ngón tay</td><td>Phát nhanh 2x, thả ra về tốc độ cũ</td></tr>
+    <tr><td>Vuốt ngang</td><td>Tua, thả tay mới nhảy tới</td></tr>
+    <tr><td>Vuốt dọc bên trái / phải</td><td>Độ sáng / âm lượng</td></tr>
+    <tr><td>Chụm hoặc xoè hai ngón</td><td>Vừa khung hoặc lấp đầy màn hình</td></tr>
+    <tr><td>Giữ nút tròn trên trang web</td><td>Danh sách video, dùng khi mở nhầm video hoặc muốn ẩn nút ở trang đó</td></tr>
+    <tr><td>Chạm ba ngón cùng lúc</td><td>Gọi lại danh sách ở trang đã ẩn nút</td></tr>
+  </table></div>
+
+  <h2>Dùng trên YouTube, Facebook và web khác</h2>
+  <h3>Edge, Vivaldi: tự hiện trên mọi trang</h3>
+  <ol>
+    <li>Cài tiện ích <b>Tampermonkey</b> trong mục Tiện ích của trình duyệt. Nếu nó đòi quyền chạy script (Allow User Scripts), hãy bật.</li>
+    <li>Bấm <b>Cài script</b>, rồi bấm Cài đặt (Install) trong trang Tampermonkey hiện ra. Các bản sau tự cập nhật.</li>
+    <li>Nếu chỉ thấy một trang toàn chữ: bấm <b>Sao chép script</b>, tạo script mới trong Tampermonkey, xoá nội dung mẫu, dán vào rồi lưu.</li>
+    <li>Mở trang có video, bấm <b>nút tròn có hình tam giác màu cam</b>.</li>
+  </ol>
+  <div class="nut"><a class="nutA" href="__LINK_SCRIPT__">Cài script</a><button type="button" data-chep="us">Sao chép script</button></div>
+  <h3>Samsung Internet, Chrome: chạy bằng dấu trang</h3>
+  <ol>
+    <li>Bấm nút dưới đây để sao chép mã.</li>
+    <li>Lưu một trang bất kỳ vào dấu trang, rồi sửa dấu trang đó: đặt tên là <b>tpv</b>, xoá địa chỉ cũ và dán mã vào ô địa chỉ.</li>
+    <li>Mở trang có video, gõ <b>tpv</b> trên thanh địa chỉ và chọn dấu trang hiện ra.</li>
+    <li>Bấm <b>nút tròn có hình tam giác màu cam</b>. Mỗi lần tải lại trang thì chạy lại dấu trang.</li>
+    <li>Dấu trang không tự cập nhật. Có bản mới thì sao chép lại mã và dán đè vào dấu trang.</li>
+  </ol>
+  <button type="button" data-chep="bm">Sao chép mã dấu trang</button>
+  <p id="tbChep" role="status"></p>
+  <textarea id="oChep" readonly hidden aria-label="Mã để sao chép thủ công"></textarea>
+</main>
+<script type="application/json" id="ma">/*__MA__*/</script>
+<script>window.__trinhPhatTuyChon={anNut:true};</script>
+<script>/*__LOI__*/</script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id), v = $('v'), TP = window.__trinhPhat;
+  let ds = [], i = -1, url = null, luc = 0;
+  const pd = new Map(), goc = t => t.replace(/\.[^.]+$/, '').toLowerCase();
+  const khoa = f => 'tp.vt.' + f.name + '.' + f.size;
+  const doc = k => { try { return +localStorage.getItem(k) || 0; } catch (e) { return 0; } };
+  const ghi = (k, x) => { try { x ? localStorage.setItem(k, x) : localStorage.removeItem(k); } catch (e) {} };
+  const bao = c => { $('tb').textContent = c; };
+
+  function ve() {
+    $('ds').replaceChildren(...ds.map((f, k) => {
+      const li = document.createElement('li'), b = document.createElement('button');
+      b.type = 'button'; b.textContent = f.name; b.setAttribute('aria-current', k === i);
+      b.onclick = () => phat(k, true); li.append(b); return li;
+    }));
+    TP.trangThai.danhSach = ds.length > 1 ? { truoc: () => phat(i - 1, true), sau: () => phat(i + 1, true) } : null;
+  }
+  function phat(k, chay) {
+    if (k < 0 || k >= ds.length) { TP.bao(k < 0 ? 'Đây là video đầu' : 'Đây là video cuối'); return; }
+    luu(); i = k; const f = ds[k];
+    if (url) URL.revokeObjectURL(url);
+    TP.xoaPhuDe(); TP.trangThai.a = TP.trangThai.b = null;
+    v.dataset.ten = f.name; v.src = url = URL.createObjectURL(f);
+    $('man').hidden = $('nMo').hidden = false;
+    const t = doc(khoa(f));
+    v.addEventListener('loadedmetadata', () => { if (t > 5 && t < v.duration - 10) { v.currentTime = t; TP.bao('Xem tiếp từ chỗ đang dở'); } }, { once: true });
+    bao('Đang mở: ' + f.name);
+    if (pd.has(goc(f.name))) TP.napPhuDe(pd.get(goc(f.name)));
+    if (chay) v.play().catch(() => {});
+    ve();
+  }
+  function luu() { if (i >= 0 && ds[i] && v.currentTime > 0) ghi(khoa(ds[i]), v.ended ? 0 : Math.floor(v.currentTime)); }
+  v.addEventListener('timeupdate', () => { if (Date.now() - luc > 4000) { luc = Date.now(); luu(); } });
+  v.addEventListener('pause', luu); addEventListener('pagehide', luu);
+  v.addEventListener('ended', () => { luu(); if (i + 1 < ds.length) phat(i + 1, true); });
+  v.addEventListener('error', () => { if (v.src) bao('Trình duyệt này không phát được “' + (v.dataset.ten || '') + '”. Định dạng chắc ăn nhất là MP4 (H.264).'); });
+  $('nVideo').onclick = () => $('tVideo').click();
+  $('nPD').onclick = () => $('tPD').click();
+  $('nMo').onclick = () => { TP.mo(v); v.play().catch(() => {}); };
+  $('tVideo').onchange = e => { const moi = [...e.target.files]; e.target.value = ''; if (moi.length) { luu(); i = -1; ds = moi; phat(0, false); } };
+  $('tPD').onchange = async e => {
+    const f = e.target.files[0]; e.target.value = ''; if (!f) return;
+    pd.set(goc(f.name), f);
+    if (i < 0) { bao('Đã nhận phụ đề ' + f.name + '. Giờ chọn video cùng tên.'); return; }
+    if (await TP.napPhuDe(f)) bao('Đã gắn phụ đề ' + f.name + ' cho video đang mở.');
+  };
+
+  const MA = JSON.parse($('ma').textContent);
+  document.querySelectorAll('[data-chep]').forEach(b => b.onclick = async () => {
+    const chu = MA[b.dataset.chep], o = $('oChep'); let ok = false;
+    try { await navigator.clipboard.writeText(chu); ok = true; } catch (e) {
+      o.hidden = false; o.value = chu; o.focus(); o.select(); try { ok = document.execCommand('copy'); } catch (x) {}
+    }
+    if (ok) o.hidden = true;
+    $('tbChep').textContent = ok ? 'Đã sao chép ' + Math.round(chu.length / 1024) + ' KB.' : 'Trình duyệt chặn sao chép. Giữ vào ô dưới, chọn tất cả rồi sao chép.';
+  });
+})();
+</script>
+</body>
+</html>
