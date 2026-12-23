@@ -2,14 +2,14 @@
    Luật: không innerHTML, không <style>/setAttribute('style') — YouTube, Facebook chặn bằng CSP / Trusted Types. */
 (function () {
   'use strict';
-  const PHIEN_BAN = '0.5.0';
+  const PHIEN_BAN = '0.5.1';
   const KHOA = '__trinhPhat';
   if (window[KHOA]) { window[KHOA].goi(); return; }
   const TUY_CHON = window.__trinhPhatTuyChon || {};
 
   // ---------- Tiện ích ----------
   const kep = (x, a, b) => Math.min(b, Math.max(a, x));
-  const cauHinh = { coPhuDe: 100, tatPD: false, cl: 0, nutX: null, nutY: null };
+  const cauHinh = { coPhuDe: 100, tatPD: false, cl: 0, choLot: false, nutX: null, nutY: null };
   try { Object.assign(cauHinh, JSON.parse(localStorage.getItem('tp.cauhinh') || '{}')); } catch (e) {}
   const luuCauHinh = () => { try { localStorage.setItem('tp.cauhinh', JSON.stringify(cauHinh)); } catch (e) {} };
 
@@ -279,7 +279,7 @@
       ...xepHang().map((o, i) => { const v = o.v; return `Video ${i + 1}${v === S.v && S.mo ? ' (đang mở)' : ''}: ${gio(v.duration)}, ${v.videoWidth}x${v.videoHeight}, nguồn ${loaiNguon(v)}, ready ${v.readyState}, network ${v.networkState}` +
         (v.error ? ', lỗi ' + v.error.code : '') + (v.mediaKeys ? ', DRM' : '') + (v.muted ? ', tắt tiếng' : '') + (v.loop ? ', lặp' : '') + (o.qc ? ', nghi quảng cáo' : '') + (o.thay ? '' : ', ngoài màn hình') + ', điểm ' + o.diem.toFixed(3); }),
       'Chất lượng: ' + (() => { const v = S.v || chonVideo(), c = v && docCL(v); return c ? c.ten + ', ' + c.muc.map(m => tenMuc(m, c.muc)).join(' ') + (c.tuDong ? ', tự động' : '') : 'không thấy cách đổi (' + ['jwplayer', 'Hls', 'videojs', 'shaka', 'dashjs', 'Plyr', 'Artplayer'].filter(k => window[k]).join(', ') + ')'; })(),
-      'Số thẻ video: ' + moiVideo().length, 'Khung nhúng: ' + ([...document.querySelectorAll('iframe')].filter(f => /^http/.test(f.src)).map(f => host(f.src)).slice(0, 8).join(', ') || 'không'),
+      'Giữ cú chạm: ' + (cauHinh.choLot ? 'tắt' : 'bật'), 'Số thẻ video: ' + moiVideo().length, 'Khung nhúng: ' + ([...document.querySelectorAll('iframe')].filter(f => /^http/.test(f.src)).map(f => host(f.src)).slice(0, 8).join(', ') || 'không'),
       'Thông báo gần nhất: ' + (nhatKyLoi.slice(-5).join(' / ') || 'không')].join('\n');
   }
   async function chep(chu, goc) {
@@ -302,6 +302,10 @@
     if (!TUY_CHON.anNut) {
       const a = nut(null, 'Ẩn nút tròn', () => { if (anTrang) hienNut(); else { anNutTrang(); return; } veLai(); }, 'dai');
       a.textContent = anTrang ? 'Hiện lại nút tròn ở trang này' : 'Ẩn nút tròn ở trang này'; con.push(a);
+    }
+    if (!TUY_CHON.anNut) {
+      const g = nut(null, 'Giữ cú chạm', () => { cauHinh.choLot = !cauHinh.choLot; luuCauHinh(); veLai(); }, 'dai' + (cauHinh.choLot ? ' chon' : '')); g.removeAttribute('aria-label');
+      g.textContent = cauHinh.choLot ? 'Giữ cú chạm trong trình phát như cũ' : 'Trang không chịu phát? Cho trang nhận cú chạm'; con.push(g);
     }
     const c = nut(null, 'Sao chép thông tin báo lỗi', async () => { const g = c.parentNode; c.textContent = await chep(thongTin(), g) ? 'Đã sao chép, dán vào chat để báo lỗi' : 'Trình duyệt chặn sao chép'; }, 'dai');
     c.textContent = 'Sao chép thông tin báo lỗi'; con.push(c, tao('p', 'phu', 'Chỉ gồm tên miền, trình duyệt và thông số video.'));
@@ -338,6 +342,51 @@
   function chuPDTrang() {
     if (!(U.pdTrang && U.pdTrang.isConnected) && Date.now() - (U.lucPD || 0) > 1500) { U.lucPD = Date.now(); U.pdTrang = timPDTrang(S.v); }
     return U.pdTrang ? U.pdTrang.innerText.replace(/[ \t\u00a0]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim() : '';
+  }
+
+  // ---------- Giữ cú chạm trong trình phát ----------
+  // stopPropagation ở lớp của mình chỉ chặn được listener kiểu bubble; trang nghe kiểu capture trên document vẫn nhận, rồi mở tab.
+  // Nên bắt ở window (trước document), dừng sự kiện gốc và phát lại một bản composed: false, bản này không ra khỏi shadow root.
+  const SO_DO = ['bubbles', 'cancelable', 'detail', 'view', 'clientX', 'clientY', 'screenX', 'screenY', 'button', 'buttons', 'ctrlKey', 'shiftKey', 'altKey', 'metaKey', 'pointerId', 'pointerType', 'isPrimary', 'width', 'height', 'pressure', 'touches', 'targetTouches', 'changedTouches'];
+  function giuCham(e) {
+    if (cauHinh.choLot) return;
+    const d = e.composedPath(), i = d.findIndex(x => x === lop || x === chuNut);
+    if (i < 1) return;
+    e.stopImmediatePropagation();
+    if (d[0].type === 'file') return;   // phát lại ở đây là hộp chọn file mở hai lần
+    const o = { composed: false }; SO_DO.forEach(k => { if (k in e) o[k] = e[k]; });
+    const ban = new e.constructor(e.type, o);
+    if (!d[0].dispatchEvent(ban) && e.cancelable) e.preventDefault();
+  }
+
+  // ---------- Quảng cáo giữa phim của trang ----------
+  // Không bỏ qua hay chặn, chỉ báo và cho thu trình phát lại, vì lớp của mình đang che nút "Bỏ qua" của trang
+  const CO_QC = /(^|\s)(jw-flag-ads|ad-showing|vjs-ad-playing|ima-ad-playing)(\s|$)/;
+  function dangQC(v) {   // '' | 'cung' (dùng chung thẻ video) | 'rieng' (thẻ video khác, phim bị dừng)
+    let rieng = null;
+    for (let e = chaCua(v), i = 0; e && i < 7 && e !== document.body && e !== document.documentElement; i++, e = chaCua(e)) {
+      if (e === lop) continue;
+      for (const q of e.querySelectorAll('video')) if (q !== v && !q.paused && !q.ended && q.currentTime > 0 && !(q.muted && q.loop)) rieng = q;
+      if (CO_QC.test(e.getAttribute('class') || '')) return rieng && v.paused ? 'rieng' : 'cung';
+    }
+    if (rieng && v.paused && (!U.tuDung || laQuangCao(rieng))) return 'rieng';
+    const d = v.duration, k = khoaTrang();
+    if (U.trangQC !== k) { U.trangQC = k; U.phimDai = 0; U.srcPhim = ''; }
+    if (d >= 300 && d > U.phimDai) { U.phimDai = d; U.srcPhim = v.currentSrc; }
+    return U.phimDai && d <= 125 && v.currentSrc !== U.srcPhim ? 'cung' : '';
+  }
+  function xemQC() {
+    const x = TUY_CHON.anNut ? '' : dangQC(S.v);
+    if (x && !U.qc) nhatKyLoi.push('Trang chạy quảng cáo (' + (x === 'cung' ? 'chung' : 'khác') + ' thẻ video)');
+    U.qc = x; U.nQC.hidden = !x;
+    if (x) U.nQC.textContent = 'Đang có quảng cáo. Thu lại để bỏ qua';
+  }
+  function thuVeQC() { U.choQC = { v: S.v, luc: Date.now() }; dong(); }
+  function hetQC() {   // đã thu lại vì quảng cáo: hết thì nhắc mở lại, vì toàn màn hình cần một cú chạm thật
+    const c = U.choQC; if (!c || S.mo) { U.choQC = null; return; }
+    if (!c.v.isConnected || Date.now() - c.luc > 300000) { U.choQC = null; return; }
+    if (dangQC(c.v)) return;
+    U.choQC = null; tin('Hết quảng cáo. Bấm nút tròn để mở lại trình phát.'); goiNut();
   }
 
   // ---------- Tắt / chọn nguồn phụ đề ----------
@@ -562,7 +611,7 @@
   }
   function kiemLap() {
     const v = S.v;
-    if (S.b == null || U.keo || !S.mo) return;
+    if (S.b == null || U.keo || !S.mo || U.qc) return;
     if (v.currentTime >= S.b - 0.02 || v.currentTime < S.a - 1) { v.currentTime = S.a + 0.01; return; }
     // Nhịp kiểm tra là 200 ms, để vậy sẽ lấn sang câu sau: gần hết đoạn thì hẹn giờ cho đúng
     const con = (S.b - v.currentTime) / v.playbackRate;
@@ -611,10 +660,11 @@
 
     U.mo = nut('khoa', 'Mở khoá màn hình', () => khoa(false), 'mo'); U.mo.append('Mở khoá'); U.mo.hidden = true;
     U.nTiep = nut(null, 'Xem tiếp chỗ đang dở', () => { const t = U.moiXem; anMoi(); nhay(t); hienUI(); }, 'tiep'); U.nTiep.removeAttribute('aria-label'); U.nTiep.hidden = true;
+    U.nQC = nut(null, 'Quảng cáo', thuVeQC, 'tiep qc'); U.nQC.removeAttribute('aria-label'); U.nQC.hidden = true;
     U.bang = tao('div', 'bang'); U.bang.hidden = true;
     U.tep = tao('input'); U.tep.type = 'file'; U.tep.hidden = true;
     U.tep.addEventListener('change', () => { if (U.tep.files[0]) napPhuDe(U.tep.files[0], true); U.tep.value = ''; });
-    g.append(U.toi, U.pd, U.cu, U.tren, U.giua, U.duoi, U.bao, U.mo, U.nTiep, U.bang, U.tep);
+    g.append(U.toi, U.pd, U.cu, U.tren, U.giua, U.duoi, U.bao, U.mo, U.nTiep, U.nQC, U.bang, U.tep);
     // Không cho chạm lọt xuống trình phát gốc của trang
     ['click', 'dblclick', 'pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'contextmenu', 'wheel']
       .forEach(t => lop.addEventListener(t, e => { e.stopPropagation(); if (t === 'contextmenu') e.preventDefault(); }, { passive: t !== 'contextmenu' }));
@@ -657,7 +707,7 @@
     const ab = S.cau ? null : S.a;
     U.nAB.textContent = ab == null ? 'A-B' : S.b == null ? 'A-…' : 'Lặp A-B'; U.nAB.classList.toggle('bat', ab != null);
     const coCau = dsCau().length > 0;
-    U.cau.hidden = !coCau; U.pd.classList.toggle('cao', coCau); U.nTiep.classList.toggle('cao', coCau);
+    U.cau.hidden = !coCau; U.pd.classList.toggle('cao', coCau); U.nTiep.classList.toggle('cao', coCau); U.nQC.classList.toggle('cao', coCau);
     U.nLapCau.classList.toggle('bat', !!S.cau); U.nLapCau.setAttribute('aria-pressed', !!S.cau);
     U.nCL.hidden = !!TUY_CHON.anNut || !v.videoHeight; U.nCL.textContent = mucThat(v) + 'p';
     const pd = coPD();
@@ -667,7 +717,8 @@
   function nhip() {
     const v = S.v;
     if (!v.isConnected) { dong(); nhatKyLoi.push('Trang thay video'); if (!TUY_CHON.anNut) { tin('Trang vừa thay video khác. Bấm nút tròn để mở lại.'); goiNut(); } return; }
-    moiXemTiep();
+    if (Date.now() - (U.lucQC || 0) > 500) { U.lucQC = Date.now(); xemQC(); }
+    if (!U.qc) moiXemTiep();
     if (Date.now() - (U.luc || 0) > 5000) { U.luc = Date.now(); luuCho(); }
     const l = lyDoLoi(v);
     if (l && l !== U.loiCu) baoLoi(l);
@@ -686,18 +737,18 @@
       const t = v.currentTime - S.lech;
       loi = S.phuDe.filter(c => c.tu <= t && t < c.den).map(c => c.loi).join('\n');
     } else if (!S.nguonPD || S.nguonPD === 'trang') loi = chu;
-    if (cauHinh.tatPD) loi = '';
+    if (cauHinh.tatPD || (U.qc === 'cung' && dungTep())) loi = '';
     if (U.pd.textContent !== loi) U.pd.textContent = loi;
     ve();
   }
 
   // ---------- Hành động ----------
-  function phatDung() { const v = S.v; v.paused ? Promise.resolve(v.play()).catch(e => { if (e.name === 'NotAllowedError') baoLoi('Trình duyệt chưa cho phát. Chạm nút phát lần nữa.'); }) : v.pause(); hienUI(); }
+  function phatDung() { const v = S.v; U.tuDung = !v.paused; v.paused ? Promise.resolve(v.play()).catch(e => { if (e.name === 'NotAllowedError') baoLoi('Trình duyệt chưa cho phát. Chạm nút phát lần nữa.'); }) : v.pause(); hienUI(); }
   function baoLoi(chu) { nhatKyLoi.push(chu); bao(chu, 6000); }
   function nhay(t) {
     const v = S.v; v.currentTime = t; clearTimeout(U.henNhay);
     U.henNhay = setTimeout(() => {   // web học hay kéo ngược lại: báo cho biết, không cố lách
-      if (S.mo && S.v === v && S.b == null && !v.seeking && !v.ended && !(t > v.duration - 6) && Math.abs(v.currentTime - t) > 5) baoLoi('Trang này không cho tua tới đoạn đó.');
+      if (S.mo && S.v === v && S.b == null && !U.qc && !v.seeking && !v.ended && !(t > v.duration - 6) && Math.abs(v.currentTime - t) > 5) baoLoi('Trang này không cho tua tới đoạn đó.');
     }, 900);
   }
   function tua(g) {
@@ -911,7 +962,7 @@
     if (!lop) dung();
     const cha = v.parentNode, khungFS = cha instanceof ShadowRoot ? cha.host : cha, goc = v.getRootNode();
     if (S.v !== v) { S.a = S.b = S.cau = S.nguonPD = null; U.nguonCau = null; U.clSrc = null; S.sang = 1; S.khung = 0; S.tocDo = v.playbackRate || 1; if (S.vPD && S.vPD !== v) { S.phuDe = []; S.tenPD = ''; } }
-    S.v = v; S.mo = true; S.khoa = false; U.keo = false; U.dangPhat = null; S.dangChon = false; U.loiCu = ''; U.cho = 0; U.nhuong = false; U.ep = []; U.daHoi = ''; U.moiXem = 0; U.nTiep.hidden = true; U.pdTrang = null; U.lucPD = 0; U.choCL = null;
+    S.v = v; S.mo = true; S.khoa = false; U.keo = false; U.dangPhat = null; S.dangChon = false; U.loiCu = ''; U.cho = 0; U.nhuong = false; U.ep = []; U.daHoi = ''; U.moiXem = 0; U.nTiep.hidden = true; U.pdTrang = null; U.lucPD = 0; U.choCL = null; U.qc = ''; U.tuDung = v.paused; U.choQC = null; U.nQC.hidden = true;
     if (!goc.adoptedStyleSheets.includes(cssTrang)) goc.adoptedStyleSheets = [...goc.adoptedStyleSheets, cssTrang];
     if (goc !== document && !document.adoptedStyleSheets.includes(cssTrang)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, cssTrang];
     const coDK = v.controls; v.controls = false;
@@ -923,7 +974,7 @@
     U.nNoi.hidden = !(document.pictureInPictureEnabled && v.requestPictureInPicture);
     dongBang();
     const nghe = (d, t, f, o) => { d.addEventListener(t, f, o); hSau.push(() => d.removeEventListener(t, f, o)); };
-    ['play', 'pause', 'ended'].forEach(t => nghe(v, t, () => { ve(); hienUI(); }));
+    ['play', 'pause', 'ended'].forEach(t => nghe(v, t, () => { if (t === 'play') U.tuDung = false; ve(); hienUI(); }));
     ['playing', 'loadeddata', 'ratechange'].forEach(t => nghe(v, t, giuToc));
     nghe(v, 'loadedmetadata', () => { U.ten.textContent = v.dataset.ten || document.title; });
     nghe(window, 'keydown', phim, true); nghe(window, 'pagehide', luuCho);
@@ -1045,8 +1096,9 @@
     else tin(moiVideo().length ? 'Trang có video nhưng chưa tải. Bấm phát trên trang trước, rồi chạy lại.' : 'Trang này không có thẻ video nào mà trình phát với tới được.');
   }
 
+  if (!TUY_CHON.anNut) ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend', 'click', 'auxclick'].forEach(k => addEventListener(k, giuCham, { capture: true, passive: k !== 'touchend' }));
   window[KHOA] = { goi, mo: moTrinhPhat, dong, napPhuDe, docPhuDe, giaiMa, trangThai: S, xepHang, thongTin, bao: c => S.mo && bao(c, 1500), xoaPhuDe() { boCau(); S.phuDe = []; S.tenPD = ''; } };
-  function batDau() { veNut(); setInterval(() => { if (!S.mo && !document.hidden) veNut(); }, 1000); }
+  function batDau() { veNut(); setInterval(() => { if (!S.mo && !document.hidden) { veNut(); if (U.choQC) hetQC(); } }, 1000); }
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', batDau, { once: true }) : batDau();
   // JW Player tự vào toàn màn hình khi máy xoay ngang, đè lên trình phát của mình. Lúc đang mở thì giữ sự kiện xoay lại.
   // screen.orientation gọi listener theo thứ tự đăng ký, nên phải đăng ký trước trang (@run-at document-start)

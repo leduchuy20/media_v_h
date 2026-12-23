@@ -21,6 +21,12 @@ const KHAC = {
   // Phụ đề trang tự vẽ: mỗi câu 3 giây, nghỉ 0,5 giây cuối
   '/ve': '<div style="height:200px"><video id=m src=/b.webm muted playsinline style="width:400px;height:200px"></video><div class=vjs-text-track-display></div></div><script>const v=document.querySelector("video"),o=document.querySelector(".vjs-text-track-display");(function f(){const t=v.currentTime,x=t%3<2.5?"Câu số "+Math.floor(t/3):"";if(o.textContent!==x)o.textContent=x;requestAnimationFrame(f)})()</script>',
   '/track': '<video id=m src=/b.webm muted playsinline style="width:400px;height:200px"></video><script>const k=document.querySelector("video").addTextTrack("subtitles","Anh","en");k.mode="hidden";for(let i=0;i<10;i++)k.addCue(new VTTCue(i*4,i*4+3,"T"+i))</script>',
+  // A: quảng cáo bật tab khi chạm (popunder), nghe ở nhiều kiểu
+  '/pop': '<script>window.D={};for(const [n,o] of [["document",document],["window",window]])for(const t of ["click","pointerdown","pointerup","mousedown","touchstart","touchend"])for(const c of [true,false])o.addEventListener(t,()=>{const k=t+(c?" capture":" bubble")+" "+n;D[k]=(D[k]||0)+1},c)</script><div class=phim><video id=m src=/d.webm muted autoplay playsinline style="width:640px;height:200px"></video></div>',
+  // B: quảng cáo giữa phim bằng thẻ video riêng, mốc 60 giây, tua qua mốc là chạy
+  '/giua': '<div id=pl style="position:relative;height:200px"><div class=media><video id=m src=/d.webm muted autoplay playsinline style="width:640px;height:200px"></video></div></div><script>{const v=document.querySelector("#m");let xong=0;v.addEventListener("timeupdate",()=>{if(!xong&&v.currentTime>=60){xong=1;v.pause();const o=document.createElement("div");o.className="ad-container";o.style="position:absolute;inset:0;z-index:99";const q=document.createElement("video");q.id="q";q.src="/c.webm";q.muted=true;q.playsInline=true;q.style="width:640px;height:200px";const b=document.createElement("button");b.id="bo";b.textContent="Bỏ qua";b.style="position:absolute;right:0;bottom:0";const het=()=>{o.remove();v.play()};b.onclick=het;q.onended=het;o.append(q,b);document.getElementById("pl").append(o);q.play()}})}</script>',
+  // C: quảng cáo thay nguồn trong cùng thẻ video, chặn tua khi đang quảng cáo
+  '/cung': '<div id=pl style="position:relative;height:200px"><div class=media><video id=m src=/d.webm muted autoplay playsinline style="width:640px;height:200px"></video></div></div><script>{const v=document.querySelector("#m");let xong=0,t0=0;v.addEventListener("timeupdate",()=>{if(!xong&&v.currentTime>=60){xong=1;t0=v.currentTime;v.src="/c.webm";v.play();const b=document.createElement("button");b.id="bo";b.textContent="Bỏ qua";b.style="position:absolute;right:0;bottom:0;z-index:99";document.getElementById("pl").append(b);const het=()=>{b.remove();v.onended=null;v.src="/d.webm";v.onloadedmetadata=()=>{v.onloadedmetadata=null;v.currentTime=t0;v.play()}};b.onclick=het;v.onended=het}})}</script>',
   // Chất lượng: mỗi trang một thư viện phát, biến đều giấu trong hàm như web thật
   '/cl-hls': '<video id=m muted playsinline style="width:640px;height:200px"></video><script src=/lib/hls.js/dist/hls.min.js></script><script>{const v=document.querySelector("video"),h=new Hls({maxBufferLength:6});h.loadSource("/hls/m.m3u8");h.attachMedia(v);v.play()}</script>',
   '/cl-mot': '<video id=m muted playsinline style="width:640px;height:200px"></video><script src=/lib/hls.js/dist/hls.min.js></script><script>{const h=new Hls();h.loadSource("/hls/mot.m3u8");h.attachMedia(document.querySelector("video"));document.querySelector("video").play()}</script>',
@@ -192,13 +198,13 @@ await p.cham(422, 195); await cho(500); dung('Nút phát vẫn chạy', !await p
 await p.V('(v.currentTime=200,1)'); await cho(300); await p.L('[aria-label="Tốc độ phát"]').evaluate(b => b.click()); await p.L('[data-x="1.5"]').tap(); await cho(200);
 await p.evaluate(() => __trinhPhat.dong()); await cho(300);
 await p.goto(G + '/dai?utm_source=x&t=5'); await cho(300); await p.evaluate(userscript); await cho(200); await mo(p);
-dung('Mở lại trang: mời xem tiếp', /^Xem tiếp từ 3:2\d$/.test(await p.L('.tiep').textContent()) && await p.L('.tiep').isVisible(), await p.L('.tiep').textContent());
+dung('Mở lại trang: mời xem tiếp', /^Xem tiếp từ 3:2\d$/.test(await p.L('.tiep:not(.qc)').textContent()) && await p.L('.tiep:not(.qc)').isVisible(), await p.L('.tiep:not(.qc)').textContent());
 dung('Nhớ tốc độ 1,5x', await p.V('v.playbackRate') === 1.5);
 if (ANH) await p.screenshot({ path: ANH + '/12-tiep.png' });
-await p.L('.tiep').tap(); await cho(500); t = await p.V('v.currentTime'); dung('Bấm là nhảy tới chỗ cũ', t >= 199 && t < 206, t.toFixed(1));
+await p.L('.tiep:not(.qc)').tap(); await cho(500); t = await p.V('v.currentTime'); dung('Bấm là nhảy tới chỗ cũ', t >= 199 && t < 206, t.toFixed(1));
 await p.V('(v.currentTime=v.duration-5,1)'); await cho(300); await p.evaluate(() => __trinhPhat.dong()); await cho(200);
 dung('Xem gần hết thì quên chỗ cũ', await p.evaluate(() => localStorage.getItem('tp.web')) === '{}');
-await p.goto(G + '/dai?v=khac'); await cho(300); await p.evaluate(userscript); await cho(200); await mo(p); dung('Trang video khác: không mời nhầm', !await p.L('.tiep').isVisible());
+await p.goto(G + '/dai?v=khac'); await cho(300); await p.evaluate(userscript); await cho(200); await mo(p); dung('Trang video khác: không mời nhầm', !await p.L('.tiep:not(.qc)').isVisible());
 await p.evaluate(() => __trinhPhat.dong()); await cho(400); await mo(p, true); await p.locator('tp-nut .dai', { hasText: 'Ẩn nút tròn' }).tap(); await cho(300);
 dung('Ẩn nút tròn, có báo cách mở lại', !await p.locator('tp-nut .noi').isVisible() && /ba ngón/.test(await p.locator('tp-nut .tin').textContent()));
 if (ANH) await p.screenshot({ path: ANH + '/13-an.png' });
@@ -319,6 +325,36 @@ else {
   p = await trang('/cl-plyr', 'som'); await cho(1000); await mo(p); await moCL(p); nh = await nhanCL(p); dung('Plyr: liệt kê mức, không có tự động', nh.join() === '720p,360p', nh);
   await muc(p, '360p').tap(); await cho(1500); dung('Plyr: đổi mức', await p.V("v.currentSrc.endsWith('b.webm')")); await p.close();
 }
+
+// 3h. Quảng cáo của trang: cú chạm trong trình phát không lọt ra, quảng cáo giữa phim thì báo
+p = await trang('/pop', 'som'); await cho(300); await p.evaluate(() => { for (const k in D) delete D[k]; }); await mo(p);
+dung('Bấm nút tròn: mở được, trang không nhận cú chạm nào', await p.evaluate(() => !!document.fullscreenElement && !Object.keys(D).length), await p.evaluate(() => Object.keys(D).join()));
+const lui = async () => { if (await p.L('.duoi').evaluate(e => e.classList.contains('an'))) { await cho(400); await p.cham(422, 60); await cho(500); } };
+await lui(); t = await p.V('v.currentTime'); await p.L('[aria-label="Tới 10 giây"]').tap(); await cho(300); const g1 = await p.V('v.currentTime') - t;
+await lui(); let bx = await p.L('.thanh').boundingBox(); await p.cham(bx.x + bx.width / 2, bx.y + 18); await cho(500); const g2 = await p.V('v.currentTime');
+await lui(); await p.vuot(bx.x + bx.width / 2, bx.y + 18, bx.x + bx.width / 4, bx.y + 18); await cho(500); const g3 = await p.V('v.currentTime');
+dung('Nút tới 10 giây, chạm và kéo thanh thời gian vẫn đúng', Math.abs(g1 - 10) < 1.5 && Math.abs(g2 - 200) < 12 && Math.abs(g3 - 100) < 14, [g1, g2, g3].map(x => x.toFixed(1)));
+await p.cham(750, 200); await cho(90); await p.cham(750, 200); await cho(700); await p.vuot(300, 110, 500, 112); await cho(300);
+const [cx1] = await Promise.all([p.waitForEvent('filechooser', { timeout: 4000 }).catch(() => null), (async () => { await moPD(p); await p.locator('tp-lop .dai').filter({ hasText: 'Mở file' }).tap(); })()]);
+dung('Vẫn mở được hộp chọn file', !!cx1); await p.L('[aria-label="Đóng bảng"]').tap();
+dung('Suốt lúc đó trang không nhận cú chạm nào', await p.evaluate(() => !Object.keys(D).length), await p.evaluate(() => Object.keys(D).join()));
+await bam(p, 'Đổi video hoặc báo lỗi'); await cho(200); if (ANH) await p.screenshot({ path: ANH + '/20-giucham.png' }); await muc(p, 'Cho trang nhận cú chạm').tap(); await p.L('[aria-label="Đóng bảng"]').tap(); await cho(200);
+dung('Tắt giữ cú chạm ở trang này thì trang nhận lại', await p.evaluate(() => D['click capture document'] > 0)); await p.evaluate(() => __trinhPhat.dong()); await cho(500);
+await p.reload(); await cho(500); await p.evaluate(() => { for (const k in D) delete D[k]; }); await mo(p); dung('Nhớ lựa chọn đó sau khi tải lại', await p.evaluate(() => D['click capture document'] > 0 && __trinhPhat.thongTin().includes('Giữ cú chạm: tắt')));
+await p.evaluate(() => __trinhPhat.dong()); await cho(500); await p.evaluate(() => { for (const k in D) delete D[k]; }); await p.cham(700, 330); await cho(500); dung('Ngoài trình phát thì trang nhận như thường', await p.evaluate(() => D['click capture document'] > 0)); dung('Giữ cú chạm: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
+const qcHien = p => p.locator('tp-lop .qc').filter({ hasText: 'quảng cáo' });
+for (const [url, ten] of [['/giua', 'thẻ video riêng'], ['/cung', 'chung thẻ video']]) {
+  p = await trang(url, 'som'); await cho(500); await mo(p); await cho(700); dung('Quảng cáo ' + ten + ': đang xem phim thì không báo', !await qcHien(p).isVisible());
+  await p.vuot(200, 110, 750, 112); await cho(1600); dung('Quảng cáo ' + ten + ': có báo', await qcHien(p).isVisible());
+  if (ANH && url === '/giua') await p.screenshot({ path: ANH + '/21-qc.png' });
+  await qcHien(p).tap(); await cho(700); const lo = await p.evaluate(() => { const r = document.querySelector('#bo').getBoundingClientRect(); return !document.querySelector('tp-lop') && document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2).id === 'bo'; });
+  dung('Quảng cáo ' + ten + ': thu lại thì bấm được nút Bỏ qua của trang', lo); await p.locator('#bo').tap(); await cho(2200);
+  dung('Quảng cáo ' + ten + ': hết thì nhắc mở lại', /Hết quảng cáo/.test(await p.locator('tp-nut .tin').textContent()) && await p.locator('tp-nut .tin').isVisible());
+  await mo(p); await cho(700); dung('Quảng cáo ' + ten + ': mở lại đúng phim, không báo nhầm', await dangXem(p) === 'm' && await p.V('!v.paused && v.currentTime > 55') && !await qcHien(p).isVisible());
+  dung('Quảng cáo ' + ten + ': không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
+}
+p = await trang('/doi', 'som'); await p.evaluate(() => { document.querySelector('#h').muted = true; return document.querySelector('#h').play(); }); await p.evaluate(() => __trinhPhat.mo(document.querySelector('#m'))); await cho(600); await p.evaluate(() => document.querySelector('#m').play()); await cho(500); await bam(p, 'Phát hoặc dừng'); await cho(900);
+dung('Tự bấm dừng khi trang có video khác đang chạy: không báo nhầm quảng cáo', await p.evaluate(() => document.querySelector('#m').paused) && !await qcHien(p).isVisible()); await p.close();
 
 // 4. Trang phát file trong máy
 p = await trang('/may', false); await p.setViewportSize({ width: 390, height: 844 });
