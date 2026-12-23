@@ -2,14 +2,14 @@
    Luật: không innerHTML, không <style>/setAttribute('style') — YouTube, Facebook chặn bằng CSP / Trusted Types. */
 (function () {
   'use strict';
-  const PHIEN_BAN = '0.6.1';
+  const PHIEN_BAN = '0.6.2';
   const KHOA = '__trinhPhat';
   if (window[KHOA]) { window[KHOA].goi(); return; }
   const TUY_CHON = window.__trinhPhatTuyChon || {};
 
   // ---------- Tiện ích ----------
   const kep = (x, a, b) => Math.min(b, Math.max(a, x));
-  const cauHinh = { coPhuDe: 100, tatPD: false, cl: 0, choLot: false, hienBT: false, nutX: null, nutY: null };
+  const cauHinh = { coPhuDe: 100, tatPD: false, cl: 0, choLot: false, anBT: false, nutX: null, nutY: null };
   try { Object.assign(cauHinh, JSON.parse(localStorage.getItem('tp.cauhinh') || '{}')); } catch (e) {}
   const luuCauHinh = () => { try { localStorage.setItem('tp.cauhinh', JSON.stringify(cauHinh)); } catch (e) {} };
 
@@ -388,7 +388,7 @@
     const v = S.v, m = U.mauGM = U.mauGM || [];
     if (U.srcGM !== v.currentSrc) { U.srcGM = v.currentSrc; m.length = 0; }
     m.push([v.currentTime, daGiaiMa(v)]); if (m.length > 30) m.shift();
-    const xem = cauHinh.hienBT && !TUY_CHON.anNut, bang = !U.bang.hidden && U.loaiBang === 'cl' && U.oBT;
+    const xem = !cauHinh.anBT && !TUY_CHON.anNut, bang = !U.bang.hidden && U.loaiBang === 'cl' && U.oBT;
     U.bt.hidden = !xem;
     if (!xem && !bang) return;
     const x = bangThong(v);
@@ -944,8 +944,8 @@
         if (!c && /\.m3u8/i.test(v.currentSrc) && !U.choM3) { U.choM3 = true; setTimeout(() => { if (S.mo && !b.hidden && U.loaiBang === 'cl') moBang('cl'); U.choM3 = false; }, 1200); }
       }
       U.oBT = tao('div'); con.push(tao('header', '', null, [tao('span', '', 'Băng thông')]), U.oBT);
-      const h = nut(null, 'Hiện băng thông', () => { cauHinh.hienBT = !cauHinh.hienBT; luuCauHinh(); theoBT(); moBang('cl'); }, 'dai' + (cauHinh.hienBT ? ' chon' : '')); h.removeAttribute('aria-label'); h.setAttribute('aria-pressed', cauHinh.hienBT);
-      h.textContent = cauHinh.hienBT ? 'Đang hiện băng thông cạnh độ phân giải' : 'Hiện băng thông cạnh độ phân giải'; con.push(h);
+      const h = nut(null, '', () => { cauHinh.anBT = !cauHinh.anBT; luuCauHinh(); theoBT(); moBang('cl'); }, 'dai'); h.removeAttribute('aria-label');
+      h.textContent = (cauHinh.anBT ? 'Hiện' : 'Ẩn') + ' băng thông cạnh độ phân giải'; con.push(h);
       veBT(bangThong(v)); b.replaceChildren(...con);
       return;
     }

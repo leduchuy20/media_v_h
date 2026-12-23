@@ -381,7 +381,7 @@ if (TVIEN) {
   const do1 = await p.evaluate(() => /tổng ([\d,]+) MB/.exec(__trinhPhat.thongTin())[1].replace(',', '.') * 1e6);
   dung('Đếm đúng dung lượng máy chủ đã gửi', Math.abs(do1 - byteGui) < byteGui * .05 + 6e4, [do1, byteGui]); dung('Bảng có đủ số liệu', /Đang tải về/.test(bt) && /Đã tải sẵn\d+ giây/.test(bt) && /Mỗi giờ phim/.test(bt), bt.slice(bt.indexOf('Băng thông')));
   if (ANH) await p.screenshot({ path: ANH + '/22-bt.png' });
-  await muc(p, 'Hiện băng thông').tap(); await cho(1200); await p.L('[aria-label="Đóng bảng"]').tap(); await cho(300); 
+  await p.L('[aria-label="Đóng bảng"]').tap(); await cho(300); 
   const keNhau = p => p.evaluate(() => { const g = document.querySelector('tp-lop').shadowRoot, a = g.querySelector('[aria-label="Chất lượng"]').getBoundingClientRect(), b = g.querySelector('.bt').getBoundingClientRect(); return b.width > 40 && Math.abs(b.left - a.right) < 2 && Math.abs((b.top + b.bottom) - (a.top + a.bottom)) < 4 && [...g.querySelectorAll('.duoi button')].every(x => { const r = x.getBoundingClientRect(); return !r.width || (r.left >= 0 && r.right <= innerWidth + .5); }); });
   dung('Băng thông nằm ngay cạnh độ phân giải', /↓ .+ · [\d,]+ MBphim .+b\/s/.test(await p.L('.bt').textContent()) && await p.L('.bt').isVisible() && await keNhau(p), await p.L('.bt').textContent());
   if (ANH) await p.screenshot({ path: ANH + '/23-bt2.png' });
@@ -389,6 +389,9 @@ if (TVIEN) {
   await p.L('input[type=file]').setInputFiles({ name: 'cau.srt', mimeType: '', buffer: Buffer.from(srtCau) }); await cho(1200); dung('Ngang, có thêm nút câu: vẫn cạnh nhau, không tràn', await keNhau(p)); if (ANH) await p.screenshot({ path: ANH + '/24-bt3.png' });
   await p.evaluate(() => __trinhPhat.dong()); await cho(500); await p.setViewportSize({ width: 360, height: 740 }); await cho(200); await mo(p); await cho(1500); if (await p.L('.duoi').evaluate(e => e.classList.contains('an'))) { await p.cham(180, 200); await cho(500); }
   dung('Dọc 360px: vẫn cạnh nhau, không tràn', await keNhau(p)); if (ANH) await p.screenshot({ path: ANH + '/25-bt4.png' });
+  await bam(p, 'Lặp đoạn A-B'); await cho(700); await bam(p, 'Lặp đoạn A-B'); await cho(300); dung('Dọc 360px, đang lặp A-B: không tràn', await keNhau(p)); await bam(p, 'Lặp đoạn A-B');
+  await moCL(p); await muc(p, 'Ẩn băng thông').tap(); await cho(300); const tat1 = await p.L('.bt').isHidden(); await p.evaluate(() => __trinhPhat.dong()); await p.reload(); await cho(1200); await mo(p); await cho(1500); dung('Tắt được và nhớ sau khi tải lại', tat1 && await p.L('.bt').isHidden());
+  await p.evaluate(() => { __trinhPhat.dong(); localStorage.setItem('tp.cauhinh', '{"hienBT":false}'); }); await p.reload(); await cho(1200); await mo(p); await cho(1500); dung('Trang đã lưu cấu hình bản cũ cũng hiện sẵn', !await p.L('.bt').evaluate(e => e.hidden));
   dung('Băng thông: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
   for (const [u, re, ten] of [['/ng-hls403', /từ chối.*mã 403/, 'Máy chủ từ chối: báo mã 403'], ['/ng-hlstreo', /Mạng vẫn thông nhưng máy chủ phim không gửi/, 'Máy chủ im lặng, mạng vẫn tốt: báo do máy chủ'], ['/ng-hlscham', /Mạng chậm/, 'Dữ liệu nhỏ giọt: báo mạng chậm']]) {
     p = await trang(u, 'som'); await cho(500); await mo(p); const c = await doiBao(p, /Mạng|Máy chủ|Không vào|mất mạng/, 40000); dung(ten, re.test(c), c); await p.close();
