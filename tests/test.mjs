@@ -17,7 +17,7 @@ const KHAC = {
   '/nham2': '<div><video id=q src=/c.webm muted loop autoplay playsinline style="width:844px;height:200px"></video></div><div class=phim><video id=m src=/a.webm playsinline style="width:300px;height:170px"></video></div>',
   '/doi': '<div class=mot><video id=m src=/a.webm playsinline style="width:400px;height:180px"></video></div><div class=hai><video id=h src=/b.webm playsinline style="width:400px;height:180px"></video></div>',
   // Như JW Player 8: màn hình xoay ngang lúc đang phát thì trang tự đưa khung của nó lên toàn màn hình
-  '/jw': '<div id=jw style="position:relative;height:220px"><div class=wrap><div class=media style="height:220px"><video id=m src=/a.webm muted autoplay playsinline style="width:400px;height:200px"></video></div><div class=dk style="position:absolute;bottom:0;color:red;background:#fff">DK JW</div></div></div><script>window.goiJW=0;const v=document.querySelector("video");screen.orientation.addEventListener("change",()=>{goiJW++;if(!v.paused)document.getElementById("jw").requestFullscreen()})</script>',
+  '/jw': '<div id=jw style="position:relative;height:220px"><div class=wrap><div class=media style="height:220px"><video id=m src=/a.webm muted autoplay playsinline style="width:400px;height:200px"></video></div><div class=dk style="position:absolute;bottom:0;color:red;background:#fff">DK JW</div><div class=jw-captions style="position:absolute;bottom:20px"></div></div></div><script>window.goiJW=0;let k=0;setInterval(()=>{document.querySelector(".jw-captions").innerHTML="<div><span>Câu  thứ "+(++k%2?"nhất":"hai")+"</span></div><div>dòng dưới</div>"},700);const v=document.querySelector("video");screen.orientation.addEventListener("change",()=>{goiJW++;if(!v.paused)document.getElementById("jw").requestFullscreen()})</script>',
   '/khoa': '<video id=m src=/a.webm muted autoplay playsinline style="width:400px;height:200px"></video><script>const v=document.querySelector("video");let x=0;v.addEventListener("timeupdate",()=>{if(!v.seeking&&v.currentTime<x+2)x=Math.max(x,v.currentTime)});v.addEventListener("seeking",()=>{if(v.currentTime>x+2)v.currentTime=x});v.addEventListener("ratechange",()=>{if(v.playbackRate!==1)v.playbackRate=1})</script>',
   '/hong': '<video id=m src=/a.webm muted autoplay playsinline style="width:400px;height:200px"></video>',
   '/chua': '<video style="width:400px;height:200px"></video>'
@@ -202,6 +202,13 @@ await p.evaluate(() => screen.orientation.dispatchEvent(new Event('change'))); a
 dung('Xoay màn hình: trang không giành được toàn màn hình', await tren(p) === 'TP-LOP' && await p.evaluate(() => document.fullscreenElement && document.fullscreenElement.className) === 'media', await tren(p) + ' ' + await p.evaluate(() => goiJW));
 await p.evaluate(() => document.getElementById('jw').requestFullscreen()); await cho(700);
 dung('Trang vẫn cố giành bằng cách khác: trả lại trình phát của mình', await tren(p) === 'TP-LOP' && await dangXem(p) === 'm', await tren(p));
+const pd1 = await p.L('.pd').textContent(); await cho(900); const pd2 = await p.L('.pd').textContent();
+dung('Phụ đề do trang tự vẽ hiện trong trình phát và đổi theo câu', /^Câu thứ (nhất|hai)\ndòng dưới$/.test(pd1) && /^Câu thứ/.test(pd2), pd1.replace('\n', ' / '));
+if (ANH) await p.screenshot({ path: ANH + '/14-pdtrang.png' });
+await p.L('[aria-label="Phụ đề"]').evaluate(b => b.click()); await cho(200); await p.L('.dai', { hasText: 'phụ đề của trang' }).or(p.locator('tp-lop .dai').filter({ hasText: 'phụ đề của trang' })).first().tap(); await cho(400);
+dung('Tắt được phụ đề của trang', await p.L('.pd').textContent() === ''); await p.locator('tp-lop .dai').filter({ hasText: 'phụ đề của trang' }).tap(); await cho(300);
+await p.L('input[type=file]').setInputFiles({ name: 'rieng.srt', mimeType: '', buffer: Buffer.from(srt) }); await cho(500);
+dung('Mở file riêng thì file riêng được ưu tiên', /^Xin chào/.test(await p.L('.pd').textContent()));
 await p.evaluate(() => __trinhPhat.dong()); await cho(500); dung('Đóng xong thì thoát hẳn toàn màn hình', await p.evaluate(() => !document.fullscreenElement && !document.querySelector('tp-lop')));
 await p.evaluate(() => screen.orientation.dispatchEvent(new Event('change'))); dung('Đóng rồi thì trang lại nhận sự kiện xoay như thường', await p.evaluate(() => goiJW) === 2); await p.close();
 p = await trang('/jw', 'som'); await cho(400); await mo(p);

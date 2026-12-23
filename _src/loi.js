@@ -325,8 +325,19 @@
     return ds.sort((x, y) => x.tu - y.tu);
   }
 
+  // Nhiều trình phát tự vẽ phụ đề thành thẻ div nằm ngoài khung video, nên bị lớp của mình che mất: đọc chữ ở đó rồi hiện lại
+  const KHUNG_PD = '.jw-captions,.vjs-text-track-display,.plyr__captions,.art-subtitle,.dplayer-subtitle,.shaka-text-container,.ytp-caption-window-container';
+  function timPDTrang(v) {
+    for (let e = chaCua(v), i = 0; e && i < 7 && e !== document.body; i++, e = chaCua(e)) { const c = e.querySelector(KHUNG_PD); if (c) return c; }
+    return null;
+  }
+  function chuPDTrang() {
+    if (!(U.pdTrang && U.pdTrang.isConnected) && Date.now() - (U.lucPD || 0) > 1500) { U.lucPD = Date.now(); U.pdTrang = timPDTrang(S.v); }
+    return U.pdTrang ? U.pdTrang.innerText.replace(/[ \t\u00a0]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim() : '';
+  }
+
   // ---------- Trạng thái ----------
-  const S = { v: null, mo: false, tocDo: 1, sang: 1, khung: 0, a: null, b: null, khoa: false, phuDe: [], hienPD: true, lech: 0, tenPD: '', vPD: null, danhSach: null };
+  const S = { v: null, mo: false, tocDo: 1, sang: 1, khung: 0, a: null, b: null, khoa: false, phuDe: [], hienPD: true, hienPDTrang: true, lech: 0, tenPD: '', vPD: null, danhSach: null };
   const KHUNG = [['contain', 'Vừa khung'], ['cover', 'Lấp đầy'], ['fill', 'Kéo giãn']];
   let lop, U = {}, hSau = [];
 
@@ -407,7 +418,7 @@
     if (U.dangPhat !== !v.paused) { U.dangPhat = !v.paused; doiHinh(U.nPhat, v.paused ? 'phat' : 'dung'); }
     U.nToc.textContent = soVN(S.tocDo) + 'x'; U.nToc.classList.toggle('bat', S.tocDo !== 1);
     U.nAB.textContent = S.a == null ? 'A-B' : S.b == null ? 'A-…' : 'Lặp A-B'; U.nAB.classList.toggle('bat', S.a != null);
-    U.nPD.classList.toggle('bat', S.hienPD && S.phuDe.length > 0);
+    U.nPD.classList.toggle('bat', (S.hienPD && S.phuDe.length > 0) || (S.hienPDTrang && !!U.pdTrang));
     U.nTruoc.hidden = U.nSau.hidden = !S.danhSach;
   }
   function nhip() {
@@ -425,7 +436,7 @@
     if (S.hienPD && S.phuDe.length) {
       const t = v.currentTime - S.lech;
       loi = S.phuDe.filter(c => c.tu <= t && t < c.den).map(c => c.loi).join('\n');
-    }
+    } else if (S.hienPDTrang) loi = chuPDTrang();
     if (U.pd.textContent !== loi) U.pd.textContent = loi;
     ve();
   }
@@ -517,10 +528,13 @@
       const bt = nut(null, 'Bật tắt phụ đề', () => { S.hienPD = !S.hienPD; nhip(); lai(); }, 'dai' + (S.hienPD ? ' chon' : ''));
       bt.textContent = (S.hienPD ? 'Đang hiện: ' : 'Đang tắt: ') + S.tenPD; con.push(bt);
     }
+    if (U.pdTrang && U.pdTrang.isConnected) {
+      const pt = nut(null, 'Bật tắt phụ đề của trang', () => { S.hienPDTrang = !S.hienPDTrang; nhip(); lai(); }, 'dai' + (S.hienPDTrang ? ' chon' : ''));
+      pt.textContent = (S.hienPDTrang ? 'Đang hiện' : 'Đang tắt') + ' phụ đề của trang'; con.push(pt);
+    }
     con.push(mo);
-    if (S.phuDe.length) con.push(
-      chinh('Độ trễ', () => (S.lech > 0 ? '+' : '') + soVN(S.lech) + ' s', () => { S.lech = +(S.lech - 0.25).toFixed(2); }, () => { S.lech = +(S.lech + 0.25).toFixed(2); }),
-      chinh('Cỡ chữ', () => cauHinh.coPhuDe + '%', () => doiCo(-10), () => doiCo(10)));
+    if (S.phuDe.length) con.push(chinh('Độ trễ', () => (S.lech > 0 ? '+' : '') + soVN(S.lech) + ' s', () => { S.lech = +(S.lech - 0.25).toFixed(2); }, () => { S.lech = +(S.lech + 0.25).toFixed(2); }));
+    if (S.phuDe.length || U.pdTrang) con.push(chinh('Cỡ chữ', () => cauHinh.coPhuDe + '%', () => doiCo(-10), () => doiCo(10)));
     [...S.v.textTracks].filter(t => t.kind === 'subtitles' || t.kind === 'captions').forEach((t, i) => {
       const n = nut(null, 'Phụ đề của trang', () => { t.mode = t.mode === 'showing' ? 'disabled' : 'showing'; lai(); }, 'dai' + (t.mode === 'showing' ? ' chon' : ''));
       n.textContent = 'Của trang: ' + (t.label || t.language || i + 1); con.push(n);
@@ -630,7 +644,7 @@
     if (!lop) dung();
     const cha = v.parentNode, khungFS = cha instanceof ShadowRoot ? cha.host : cha, goc = v.getRootNode();
     if (S.v !== v) { S.a = S.b = null; S.sang = 1; S.khung = 0; S.tocDo = v.playbackRate || 1; if (S.vPD && S.vPD !== v) { S.phuDe = []; S.tenPD = ''; } }
-    S.v = v; S.mo = true; S.khoa = false; U.keo = false; U.dangPhat = null; S.dangChon = false; U.loiCu = ''; U.cho = 0; U.nhuong = false; U.ep = []; U.daHoi = ''; U.moiXem = 0; U.nTiep.hidden = true;
+    S.v = v; S.mo = true; S.khoa = false; U.keo = false; U.dangPhat = null; S.dangChon = false; U.loiCu = ''; U.cho = 0; U.nhuong = false; U.ep = []; U.daHoi = ''; U.moiXem = 0; U.nTiep.hidden = true; U.pdTrang = null; U.lucPD = 0;
     if (!goc.adoptedStyleSheets.includes(cssTrang)) goc.adoptedStyleSheets = [...goc.adoptedStyleSheets, cssTrang];
     if (goc !== document && !document.adoptedStyleSheets.includes(cssTrang)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, cssTrang];
     const coDK = v.controls; v.controls = false;
