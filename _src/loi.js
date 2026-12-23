@@ -2,7 +2,7 @@
    Luật: không innerHTML, không <style>/setAttribute('style') — YouTube, Facebook chặn bằng CSP / Trusted Types. */
 (function () {
   'use strict';
-  const PHIEN_BAN = '0.6.0';
+  const PHIEN_BAN = '0.6.1';
   const KHOA = '__trinhPhat';
   if (window[KHOA]) { window[KHOA].goi(); return; }
   const TUY_CHON = window.__trinhPhatTuyChon || {};
@@ -151,7 +151,7 @@
     .gach{position:relative} .gach::after{content:'';position:absolute;left:9px;top:21.5px;width:28px;height:3px;border-radius:2px;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.6);transform:rotate(45deg)}
     .tg{display:flex;align-items:center;gap:10px;font-size:14px;font-variant-numeric:tabular-nums}
     .cg{display:flex;align-items:center;justify-content:space-between}
-    .cg>div{display:flex;align-items:center}
+    .cg>div{display:flex;align-items:center;flex:none} .cg>div:first-child{flex:0 1 auto;min-width:0} .cg .c{flex:none}
     @media (max-width:560px){.cg{flex-wrap:wrap}.cg>.cau{order:-1;width:100%;justify-content:center;gap:10px}
       .pd.len.cao{bottom:142px}.tiep.cao{bottom:160px}}
     .thanh{position:relative;flex:1;height:36px;display:flex;align-items:center}
@@ -162,8 +162,10 @@
     input[type=range]::-moz-range-track{height:4px;border-radius:2px;background:linear-gradient(to right,#ffb84d var(--p,0%),rgba(255,255,255,.35) var(--p,0%))}
     input[type=range]::-moz-range-thumb{width:18px;height:18px;border:0;border-radius:50%;background:#ffb84d}
     .moc{position:absolute;top:8px;width:2px;height:20px;background:#fff;pointer-events:none}
-    .bt{position:absolute;left:max(12px,env(safe-area-inset-left));top:max(10px,env(safe-area-inset-top));padding:3px 10px;border-radius:8px;background:rgba(0,0,0,.6);font-size:13px;line-height:1.5;font-variant-numeric:tabular-nums;pointer-events:none;transition:top .18s}
-    .bt.len{top:60px}
+    .bt{min-width:0;height:46px;padding:0 4px;display:flex;flex-direction:column;justify-content:center;text-align:left;font-size:12px;line-height:1.35;font-variant-numeric:tabular-nums}
+    .bt span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+    @media (max-width:560px){.bt i{display:none}}
+    .bt i{font-style:normal}
     .phu+header{margin-top:12px}
     .so2{display:flex;justify-content:space-between;gap:12px;margin-top:8px;font-variant-numeric:tabular-nums} .so2 span{color:#c4c2be} .so2 b{font-weight:600;text-align:right}
     .bao{position:absolute;left:50%;top:18%;transform:translateX(-50%);padding:8px 16px;border-radius:10px;background:rgba(0,0,0,.72);
@@ -390,7 +392,10 @@
     U.bt.hidden = !xem;
     if (!xem && !bang) return;
     const x = bangThong(v);
-    if (xem) U.bt.textContent = [x.that && '↓ ' + chuTai(x), x.an ? 'phim ăn ' + mb(x.an) : '', dungLuong(x.tai)].filter(Boolean).join(' · ');
+    if (xem) {   // hai dòng cho vừa cạnh nút độ phân giải; màn hình dọc hẹp thì bỏ phần tổng dung lượng
+      const an = 'phim ' + (x.an ? mb(x.an) : '…'), tong = dungLuong(x.tai);
+      U.bt.replaceChildren(...(x.that ? [tao('span', '', '↓ ' + chuTai(x), [tao('i', '', ' · ' + tong)]), tao('span', '', an)] : [tao('span', '', an), tao('span', '', tong)]));
+    }
     if (bang) veBT(x);
   }
   function veBT(x) {
@@ -735,7 +740,7 @@
     lop = document.createElement('tp-lop');
     const g = lop.attachShadow({ mode: 'open' });
     g.adoptedStyleSheets = [cssLop];
-    U.cu = tao('div', 'cu'); U.toi = tao('div', 'toi'); U.pd = tao('div', 'pd'); U.bao = tao('div', 'bao'); U.bao.hidden = true; U.bt = tao('div', 'bt'); U.bt.hidden = true;
+    U.cu = tao('div', 'cu'); U.toi = tao('div', 'toi'); U.pd = tao('div', 'pd'); U.bao = tao('div', 'bao'); U.bao.hidden = true;
     U.bao.setAttribute('role', 'status');
 
     U.ten = tao('div', 'ten');
@@ -756,6 +761,7 @@
     U.nToc = nut(null, 'Tốc độ phát', () => moBang('toc'), 'c');
     U.nAB = nut(null, 'Lặp đoạn A-B', lapAB, 'c');
     U.nCL = nut(null, 'Chất lượng', () => moBang('cl'), 'c'); U.nCL.hidden = true;
+    U.bt = nut(null, 'Băng thông', () => moBang('cl'), 'bt'); U.bt.hidden = true;
     U.nKhung = nut('khung', 'Kiểu khung hình', doiKhung);
     U.nXoay = nut('xoay', 'Xoay màn hình', xoay);
     U.nLapCau = nut(null, 'Lặp câu phụ đề này', lapCau, 'c'); U.nLapCau.textContent = 'Lặp câu';
@@ -763,7 +769,7 @@
     U.cau = tao('div', 'cau', null, [nCau('‹ Câu', 'Câu phụ đề trước', -1), U.nLapCau, nCau('Câu ›', 'Câu phụ đề sau', 1)]); U.cau.hidden = true;
     U.duoi = tao('div', 'hang duoi', null, [
       U.tg = tao('div', 'tg', null, [U.t1, tao('div', 'thanh', null, [U.thanh, U.mA, U.mB]), U.t2]),
-      tao('div', 'cg', null, [tao('div', '', null, [U.nToc, U.nAB, U.nCL]), U.cau, tao('div', '', null, [U.nKhung, U.nXoay])])]);
+      tao('div', 'cg', null, [tao('div', '', null, [U.nToc, U.nAB, U.nCL, U.bt]), U.cau, tao('div', '', null, [U.nKhung, U.nXoay])])]);
 
     U.mo = nut('khoa', 'Mở khoá màn hình', () => khoa(false), 'mo'); U.mo.append('Mở khoá'); U.mo.hidden = true;
     U.nTiep = nut(null, 'Xem tiếp chỗ đang dở', () => { const t = U.moiXem; anMoi(); nhay(t); hienUI(); }, 'tiep'); U.nTiep.removeAttribute('aria-label'); U.nTiep.hidden = true;
@@ -771,7 +777,7 @@
     U.bang = tao('div', 'bang'); U.bang.hidden = true;
     U.tep = tao('input'); U.tep.type = 'file'; U.tep.hidden = true;
     U.tep.addEventListener('change', () => { if (U.tep.files[0]) napPhuDe(U.tep.files[0], true); U.tep.value = ''; });
-    g.append(U.toi, U.pd, U.cu, U.tren, U.giua, U.duoi, U.bt, U.bao, U.mo, U.nTiep, U.nQC, U.bang, U.tep);
+    g.append(U.toi, U.pd, U.cu, U.tren, U.giua, U.duoi, U.bao, U.mo, U.nTiep, U.nQC, U.bang, U.tep);
     // Không cho chạm lọt xuống trình phát gốc của trang
     ['click', 'dblclick', 'pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'contextmenu', 'wheel']
       .forEach(t => lop.addEventListener(t, e => { e.stopPropagation(); if (t === 'contextmenu') e.preventDefault(); }, { passive: t !== 'contextmenu' }));
@@ -788,7 +794,7 @@
     const h = U.hien && !S.khoa;
     [U.toi, U.tren, U.giua, U.duoi].forEach(e => e.classList.toggle('an', !h));
     U.mo.hidden = !(S.khoa && U.hien);
-    U.pd.classList.toggle('len', h); U.bt.classList.toggle('len', h);
+    U.pd.classList.toggle('len', h);
   }
   function bao(chu, ms) {
     U.bao.textContent = chu; U.bao.hidden = false;
@@ -939,7 +945,7 @@
       }
       U.oBT = tao('div'); con.push(tao('header', '', null, [tao('span', '', 'Băng thông')]), U.oBT);
       const h = nut(null, 'Hiện băng thông', () => { cauHinh.hienBT = !cauHinh.hienBT; luuCauHinh(); theoBT(); moBang('cl'); }, 'dai' + (cauHinh.hienBT ? ' chon' : '')); h.removeAttribute('aria-label'); h.setAttribute('aria-pressed', cauHinh.hienBT);
-      h.textContent = cauHinh.hienBT ? 'Đang hiện băng thông trên màn hình' : 'Hiện băng thông trên màn hình'; con.push(h);
+      h.textContent = cauHinh.hienBT ? 'Đang hiện băng thông cạnh độ phân giải' : 'Hiện băng thông cạnh độ phân giải'; con.push(h);
       veBT(bangThong(v)); b.replaceChildren(...con);
       return;
     }
