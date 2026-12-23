@@ -37,13 +37,26 @@ const KHAC = {
   '/cl-plyr': '<link rel=stylesheet href=/lib/plyr/dist/plyr.css><video id=m muted playsinline style="width:640px;height:200px"><source src=/a.webm type=video/webm size=720><source src=/b.webm type=video/webm size=360></video><script src=/lib/plyr/dist/plyr.min.js></script><script>new Plyr("#m",{iconUrl:"/x.svg",loadSprite:false,blankVideo:"",quality:{default:720,options:[720,360]}});document.querySelector("video").play()</script>',
   '/cl-may': '<video id=m src=/hls/m.m3u8 muted autoplay playsinline style="width:640px;height:200px"></video>',
   '/cl-yt': '<div class=html5-video-player><video id=m src=/a.webm muted autoplay playsinline style="width:640px;height:200px"></video></div><script>{let q="auto";Object.assign(document.querySelector(".html5-video-player"),{getAvailableQualityData:()=>[{qualityLabel:"1080p Premium",quality:"hd1080",isPlayable:false},{qualityLabel:"720p60",quality:"hd720",isPlayable:true},{qualityLabel:"360p",quality:"medium",isPlayable:true}],getPreferredQuality:()=>q,setPlaybackQualityRange(a,b){q=a;window.goiYT=[a,b]}})}</script>',
+  // Băng thông, mạng chậm, máy chủ ngắt: từ mảnh thứ 5 trở đi máy chủ trở chứng theo tên thư mục
+  ...Object.fromEntries(['hls', 'hls403', 'hlstreo', 'hlscham'].map(k => ['/ng-' + k, `<video id=m muted playsinline style="width:640px;height:200px"></video><script src=/lib/hls.js/dist/hls.min.js></script><script>{const v=document.querySelector("video"),h=new Hls({maxBufferLength:6});h.loadSource("/${k}/mot.m3u8");h.attachMedia(v);v.play()}</script>`])),
   '/khoa': '<video id=m src=/a.webm muted autoplay playsinline style="width:400px;height:200px"></video><script>const v=document.querySelector("video");let x=0;v.addEventListener("timeupdate",()=>{if(!v.seeking&&v.currentTime<x+2)x=Math.max(x,v.currentTime)});v.addEventListener("seeking",()=>{if(v.currentTime>x+2)v.currentTime=x});v.addEventListener("ratechange",()=>{if(v.playbackRate!==1)v.playbackRate=1})</script>',
   '/hong': '<video id=m src=/a.webm muted autoplay playsinline style="width:400px;height:200px"></video>',
   '/chua': '<video style="width:400px;height:200px"></video>'
 };
 const khac = http.createServer((q, r) => phucVu(q, r)), sv = http.createServer((q, r) => phucVu(q, r));
+let byteGui = 0;
 function phucVu(q, r) {
-  const u = q.url.split('?')[0];
+  let u = q.url.split('?')[0]; const tro = /^\/hls(403|treo|cham)\//.exec(u);
+  if (tro) {
+    u = u.replace(tro[0], '/hls/');
+    if (parseInt(path.basename(u)) >= 5) {
+      if (tro[1] === '403') { r.writeHead(403); return r.end(); }
+      if (tro[1] === 'treo') return;
+      const b = fs.readFileSync(path.join(TV, u)); r.writeHead(200, { 'content-type': 'video/mp4', 'content-length': b.length });
+      let i = 0; const nh = setInterval(() => { r.write(b.subarray(i, i += 700)); if (i >= b.length) { clearInterval(nh); r.end(); } }, 300); r.on('close', () => clearInterval(nh)); return;
+    }
+  }
+  if (/\.(m4s|mp4)$/.test(u)) try { byteGui += fs.statSync(path.join(TV, u)).size; } catch (e) {}
   if (u === '/yt') { r.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': CSP }); return r.end(TRANG); }
   if (KHAC[u]) { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return r.end('<!DOCTYPE html><meta name=viewport content="width=device-width"><title>Trang thử</title><body style="margin:0">' + KHAC[u]); }
   if (u === '/nhung') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end(`<body style="margin:0"><iframe src="http://127.0.0.1:${khac.address().port}/yt" style="width:100%;height:400px;border:0"></iframe>`); }
@@ -298,7 +311,7 @@ dung('Lặp câu đang nghe dở: chờ hết câu rồi lặp', /Hết câu/.te
 dung('Phụ đề trang tự vẽ: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
 
 // 3g. Chất lượng
-const nhanCL = p => p.L('.bang .dai').allTextContents(), moCL = p => p.L('[aria-label="Chất lượng"]').evaluate(b => b.click());
+const nhanCL = async p => (await p.L('.bang .dai').allTextContents()).filter(x => !/băng thông/.test(x)), moCL = p => p.L('[aria-label="Chất lượng"]').evaluate(b => b.click());
 const denCo = async (p, w) => { for (let i = 0; i < 60; i++) { if (await p.V('v.videoWidth') === w) return true; await cho(250); } return false; };
 p = await trang('/cl-yt', 'som'); await cho(400); await mo(p); await moCL(p); let nh = await nhanCL(p);
 dung('YouTube: liệt kê mức, bỏ mức trả phí', nh.join() === 'Tự động,720p60,360p', nh); await muc(p, '720p60').tap(); await cho(200);
@@ -355,6 +368,27 @@ for (const [url, ten] of [['/giua', 'thẻ video riêng'], ['/cung', 'chung th�
 }
 p = await trang('/doi', 'som'); await p.evaluate(() => { document.querySelector('#h').muted = true; return document.querySelector('#h').play(); }); await p.evaluate(() => __trinhPhat.mo(document.querySelector('#m'))); await cho(600); await p.evaluate(() => document.querySelector('#m').play()); await cho(500); await bam(p, 'Phát hoặc dừng'); await cho(900);
 dung('Tự bấm dừng khi trang có video khác đang chạy: không báo nhầm quảng cáo', await p.evaluate(() => document.querySelector('#m').paused) && !await qcHien(p).isVisible()); await p.close();
+
+// 3i. Băng thông, mạng chậm hay trang ngắt video
+const chuBao = p => p.L('.bao').evaluate(e => e.hidden ? '' : e.textContent);
+const doiBao = async (p, re, ms) => { const h = Date.now() + ms; let c = ''; while (Date.now() < h) { c = await chuBao(p); if (re.test(c)) return c; await cho(200); } return false; };
+p = await trang('/dai', 'som'); await mo(p); await p.V('(v.play(),1)'); await cho(5500); await moCL(p); await cho(1200); let bt = await p.L('.bang').textContent();
+dung('Video phát thẳng file: báo số ước tính', /Phim này ăn\S* ?[\d,]+ (k|M)b\/s/.test(bt) && /Đã xem khoảng/.test(bt) && !/Đang tải về/.test(bt), bt.slice(bt.indexOf('Đã tải')));
+await p.V('(v.pause(),1)'); dung('Trang tự dừng video: có báo', !!await doiBao(p, /không phải do bạn bấm/, 2500)); await p.L('[aria-label="Đóng bảng"]').tap(); await bam(p, 'Phát hoặc dừng'); await cho(6500);
+await bam(p, 'Phát hoặc dừng'); await cho(1200); dung('Tự bấm dừng thì không báo', !/không phải do bạn/.test(await chuBao(p))); await p.close();
+if (TVIEN) {
+  byteGui = 0; p = await trang('/ng-hls', 'som'); await cho(800); await mo(p); await cho(6000); await moCL(p); await cho(1100); bt = await p.L('.bang').textContent();
+  const do1 = await p.evaluate(() => /tổng ([\d,]+) MB/.exec(__trinhPhat.thongTin())[1].replace(',', '.') * 1e6);
+  dung('Đếm đúng dung lượng máy chủ đã gửi', Math.abs(do1 - byteGui) < byteGui * .05 + 6e4, [do1, byteGui]); dung('Bảng có đủ số liệu', /Đang tải về/.test(bt) && /Đã tải sẵn\d+ giây/.test(bt) && /Mỗi giờ phim/.test(bt), bt.slice(bt.indexOf('Băng thông')));
+  if (ANH) await p.screenshot({ path: ANH + '/22-bt.png' });
+  await muc(p, 'Hiện băng thông').tap(); await cho(1200); await p.L('[aria-label="Đóng bảng"]').tap(); await cho(300); dung('Hiện được trên màn hình', /↓ .+ · phim ăn .+b\/s · [\d,]+ MB/.test(await p.L('.bt').textContent()) && await p.L('.bt').isVisible(), await p.L('.bt').textContent());
+  if (ANH) await p.screenshot({ path: ANH + '/23-bt2.png' });
+  dung('Băng thông: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
+  for (const [u, re, ten] of [['/ng-hls403', /từ chối.*mã 403/, 'Máy chủ từ chối: báo mã 403'], ['/ng-hlstreo', /Mạng vẫn thông nhưng máy chủ phim không gửi/, 'Máy chủ im lặng, mạng vẫn tốt: báo do máy chủ'], ['/ng-hlscham', /Mạng chậm/, 'Dữ liệu nhỏ giọt: báo mạng chậm']]) {
+    p = await trang(u, 'som'); await cho(500); await mo(p); const c = await doiBao(p, /Mạng|Máy chủ|Không vào|mất mạng/, 40000); dung(ten, re.test(c), c); await p.close();
+  }
+  p = await trang('/ng-hlstreo', 'som'); await cho(500); await mo(p); await cho(3000); await p.route('**/favicon.ico*', x => x.abort()); const c5 = await doiBao(p, /Mạng|Máy chủ|Không vào|mất mạng/, 40000); dung('Không vào được cả trang: báo do mạng', /Không vào được cả trang/.test(c5), c5); await p.close();
+}
 
 // 4. Trang phát file trong máy
 p = await trang('/may', false); await p.setViewportSize({ width: 390, height: 844 });
