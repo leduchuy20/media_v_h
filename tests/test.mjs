@@ -1,9 +1,9 @@
-// Test trên Chromium giả lập điện thoại. Chạy: node tests/test.mjs <thư mục chứa a.webm, b.webm (60 giây), c.webm (6 giây), d.webm (400 giây)>
+// Test trên Chromium giả lập điện thoại. Chạy: node tests/test.mjs <thư mục video tạo bằng tests/tao-video.py> [thư mục node_modules có hls.js, video.js@8, plyr, shaka-player]
 import { createRequire } from 'node:module';
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 const require = createRequire(process.env.PW_DIR ? process.env.PW_DIR + '/x.js' : import.meta.url);
 const { chromium } = require('playwright');
-const GOC = path.resolve(import.meta.dirname, '..'), TV = process.argv[2], ANH = process.env.ANH;
+const GOC = path.resolve(import.meta.dirname, '..'), TV = process.argv[2], TVIEN = process.argv[3], ANH = process.env.ANH;
 const CSP = "default-src 'self'; script-src 'nonce-abc'; style-src 'nonce-abc'; media-src 'self'; require-trusted-types-for 'script'";
 // Giả trang kiểu YouTube: CSP chặt, trang liên tục đặt lại style của video, có lớp điều khiển riêng, cha có transform
 const TRANG = `<!DOCTYPE html><html><head><meta name=viewport content="width=device-width"><title>Trang thử</title>
@@ -21,6 +21,16 @@ const KHAC = {
   // Phụ đề trang tự vẽ: mỗi câu 3 giây, nghỉ 0,5 giây cuối
   '/ve': '<div style="height:200px"><video id=m src=/b.webm muted playsinline style="width:400px;height:200px"></video><div class=vjs-text-track-display></div></div><script>const v=document.querySelector("video"),o=document.querySelector(".vjs-text-track-display");(function f(){const t=v.currentTime,x=t%3<2.5?"Câu số "+Math.floor(t/3):"";if(o.textContent!==x)o.textContent=x;requestAnimationFrame(f)})()</script>',
   '/track': '<video id=m src=/b.webm muted playsinline style="width:400px;height:200px"></video><script>const k=document.querySelector("video").addTextTrack("subtitles","Anh","en");k.mode="hidden";for(let i=0;i<10;i++)k.addCue(new VTTCue(i*4,i*4+3,"T"+i))</script>',
+  // Chất lượng: mỗi trang một thư viện phát, biến đều giấu trong hàm như web thật
+  '/cl-hls': '<video id=m muted playsinline style="width:640px;height:200px"></video><script src=/lib/hls.js/dist/hls.min.js></script><script>{const v=document.querySelector("video"),h=new Hls({maxBufferLength:6});h.loadSource("/hls/m.m3u8");h.attachMedia(v);v.play()}</script>',
+  '/cl-mot': '<video id=m muted playsinline style="width:640px;height:200px"></video><script src=/lib/hls.js/dist/hls.min.js></script><script>{const h=new Hls();h.loadSource("/hls/mot.m3u8");h.attachMedia(document.querySelector("video"));document.querySelector("video").play()}</script>',
+  '/cl-dau': '<video id=m muted playsinline style="width:640px;height:200px"></video><script src=/lib/hls.js/dist/hls.min.js></script><script>var trinh={hls:new Hls({maxBufferLength:6})};trinh.hls.loadSource("/hls/m.m3u8");trinh.hls.attachMedia(document.querySelector("video"));document.querySelector("video").play()</script>',
+  '/cl-jw': '<div id=jw style="height:200px"><video id=m muted playsinline style="width:640px;height:200px"></video></div><script src=/lib/hls.js/dist/hls.min.js></script><script>{const H=Hls;delete window.Hls;const v=document.querySelector("video"),h=new H({maxBufferLength:6});let k=0;h.loadSource("/hls/m.m3u8");h.attachMedia(v);v.play();window.jwplayer=i=>i?{}:{getContainer:()=>document.getElementById("jw"),getQualityLevels:()=>h.levels.length?[{label:"Auto"},...h.levels.map((l,i)=>({i,label:l.height+"p",width:l.width,height:l.height,bitrate:l.bitrate})).reverse()]:[],getCurrentQuality:()=>k,setCurrentQuality(x){k=x;h.nextLevel=x?3-x:-1}}}</script>',
+  '/cl-vjs': '<video id=m class=video-js muted playsinline style="width:640px;height:200px"></video><script src=/lib/video.js/dist/video.min.js></script><script>{const p=videojs("m",{html5:{vhs:{overrideNative:true}}});p.src({src:"/hls/m.m3u8",type:"application/x-mpegURL"});p.muted(true);p.play()}</script>',
+  '/cl-shaka': '<video id=m muted playsinline style="width:640px;height:200px"></video><script src=/lib/shaka-player/dist/shaka-player.compiled.js></script><script>(async()=>{const v=document.querySelector("video"),p=new shaka.Player();await p.attach(v);p.configure({streaming:{bufferingGoal:6,preferNativeHls:false}});await p.load("/hls/m.m3u8");v.play()})()</script>',
+  '/cl-plyr': '<link rel=stylesheet href=/lib/plyr/dist/plyr.css><video id=m muted playsinline style="width:640px;height:200px"><source src=/a.webm type=video/webm size=720><source src=/b.webm type=video/webm size=360></video><script src=/lib/plyr/dist/plyr.min.js></script><script>new Plyr("#m",{iconUrl:"/x.svg",loadSprite:false,blankVideo:"",quality:{default:720,options:[720,360]}});document.querySelector("video").play()</script>',
+  '/cl-may': '<video id=m src=/hls/m.m3u8 muted autoplay playsinline style="width:640px;height:200px"></video>',
+  '/cl-yt': '<div class=html5-video-player><video id=m src=/a.webm muted autoplay playsinline style="width:640px;height:200px"></video></div><script>{let q="auto";Object.assign(document.querySelector(".html5-video-player"),{getAvailableQualityData:()=>[{qualityLabel:"1080p Premium",quality:"hd1080",isPlayable:false},{qualityLabel:"720p60",quality:"hd720",isPlayable:true},{qualityLabel:"360p",quality:"medium",isPlayable:true}],getPreferredQuality:()=>q,setPlaybackQualityRange(a,b){q=a;window.goiYT=[a,b]}})}</script>',
   '/khoa': '<video id=m src=/a.webm muted autoplay playsinline style="width:400px;height:200px"></video><script>const v=document.querySelector("video");let x=0;v.addEventListener("timeupdate",()=>{if(!v.seeking&&v.currentTime<x+2)x=Math.max(x,v.currentTime)});v.addEventListener("seeking",()=>{if(v.currentTime>x+2)v.currentTime=x});v.addEventListener("ratechange",()=>{if(v.playbackRate!==1)v.playbackRate=1})</script>',
   '/hong': '<video id=m src=/a.webm muted autoplay playsinline style="width:400px;height:200px"></video>',
   '/chua': '<video style="width:400px;height:200px"></video>'
@@ -31,9 +41,9 @@ function phucVu(q, r) {
   if (u === '/yt') { r.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': CSP }); return r.end(TRANG); }
   if (KHAC[u]) { r.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }); return r.end('<!DOCTYPE html><meta name=viewport content="width=device-width"><title>Trang thử</title><body style="margin:0">' + KHAC[u]); }
   if (u === '/nhung') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end(`<body style="margin:0"><iframe src="http://127.0.0.1:${khac.address().port}/yt" style="width:100%;height:400px;border:0"></iframe>`); }
-  const f = u === '/may' ? path.join(GOC, 'phat-file.html') : path.join(TV, path.basename(u));
+  const f = u.startsWith('/lib/') ? path.join(TVIEN || '/khong-co', u.slice(5)) : u.startsWith('/hls/') ? path.join(TV, u) : u === '/may' ? path.join(GOC, 'phat-file.html') : path.join(TV, path.basename(u));
   if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
-  const b = fs.readFileSync(f), m = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ''), loai = f.endsWith('html') ? 'text/html; charset=utf-8' : 'video/webm';
+  const b = fs.readFileSync(f), m = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ''), loai = f.endsWith('.js') ? 'text/javascript' : f.endsWith('.css') ? 'text/css' : f.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : /\.(m4s|mp4)$/.test(f) ? 'video/mp4' : f.endsWith('html') ? 'text/html; charset=utf-8' : 'video/webm';
   if (m) { const a = +m[1], z = m[2] ? +m[2] : b.length - 1; r.writeHead(206, { 'content-type': loai, 'accept-ranges': 'bytes', 'content-range': `bytes ${a}-${z}/${b.length}`, 'content-length': z - a + 1 }); return r.end(b.subarray(a, z + 1)); }
   r.writeHead(200, { 'content-type': loai, 'accept-ranges': 'bytes', 'content-length': b.length }); r.end(b);
 }
@@ -280,6 +290,35 @@ await bam(p, LAP); await cho(200); l = await doLap(p, 5500); dung('Phụ đề t
 await bam(p, LAP); await p.V('(v.currentTime=14.8,1)'); await cho(1300); await bam(p, LAP); const cho1 = await p.L('.bao').textContent(); await cho(200); l = await doLap(p, 5500);
 dung('Lặp câu đang nghe dở: chờ hết câu rồi lặp', /Hết câu/.test(cho1) && l[0] >= 14.5 && l[1] <= 18.1 && l[2] >= 1, cho1 + ' ' + l);
 dung('Phụ đề trang tự vẽ: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
+
+// 3g. Chất lượng
+const nhanCL = p => p.L('.bang .dai').allTextContents(), moCL = p => p.L('[aria-label="Chất lượng"]').evaluate(b => b.click());
+const denCo = async (p, w) => { for (let i = 0; i < 60; i++) { if (await p.V('v.videoWidth') === w) return true; await cho(250); } return false; };
+p = await trang('/cl-yt', 'som'); await cho(400); await mo(p); await moCL(p); let nh = await nhanCL(p);
+dung('YouTube: liệt kê mức, bỏ mức trả phí', nh.join() === 'Tự động,720p60,360p', nh); await muc(p, '720p60').tap(); await cho(200);
+dung('YouTube: đổi mức', await p.evaluate(() => window.goiYT.join()) === 'hd720,hd720'); await muc(p, 'Tự động').tap(); dung('YouTube: về tự động', await p.evaluate(() => window.goiYT.join()) === 'auto,auto'); await p.close();
+p = await trang('/nham2', 'som'); await mo(p); await moCL(p); dung('Trang không có cách đổi: nói rõ', /không để trình phát đổi được/.test(await p.L('.bang').textContent()));
+dung('Thông tin báo lỗi có dòng chất lượng', /Chất lượng: không thấy/.test(await p.evaluate(() => __trinhPhat.thongTin()))); await p.close();
+if (!TVIEN) console.log('  (bỏ qua test chất lượng với thư viện thật: thiếu thư mục node_modules)');
+else {
+  for (const [url, ten, kieu] of [['/cl-hls', 'hls.js giấu trong hàm, trang chỉ để tự động', 'som'], ['/cl-dau', 'hls.js có sẵn trước khi chạy dấu trang', true], ['/cl-jw', 'JW Player', 'som'], ['/cl-vjs', 'video.js', 'som'], ['/cl-shaka', 'Shaka', 'som'], ['/cl-may', 'trình duyệt tự phát .m3u8', 'som']]) {
+    p = await trang(url, kieu); await cho(1500); await mo(p); await moCL(p); await cho(1500); nh = await nhanCL(p);
+    dung(ten + ': liệt kê mức', nh.join() === 'Tự động,720p,360p,144p', nh.join() || await p.L('.bang').textContent());
+    if (nh.length !== 4) { await p.close(); continue; }
+    if (ANH && url === '/cl-hls') await p.screenshot({ path: ANH + '/19-cl.png' });
+    await muc(p, '144p').tap(); const x1 = await denCo(p, 256); const t1 = await p.V('v.currentTime'); await muc(p, '720p').tap(); const x2 = await denCo(p, 1280); await cho(1200); const t4 = await p.V('v.currentTime');
+    dung(ten + ': xuống 144p rồi lên 720p, không mất chỗ đang xem', x1 && x2 && t4 > t1 - .5 && t4 < t1 + 20, [x1, x2, t1.toFixed(1), t4.toFixed(1)]);
+    dung(ten + ': vẫn phát, vẫn toàn màn hình', await p.V('!v.paused') && await p.evaluate(() => !!document.fullscreenElement));
+    await muc(p, '144p').tap(); await denCo(p, 256); await muc(p, 'Tự động').tap(); await cho(600); dung(ten + ': về tự động', await p.locator('tp-lop .dai.chon').textContent() === 'Tự động');
+    if (url === '/cl-hls') {
+      await muc(p, '144p').tap(); await p.L('[aria-label="Đóng bảng"]').tap(); await p.reload(); await cho(1500); await mo(p); dung('Nhớ mức đã chọn cho lần sau', await denCo(p, 256)); await moCL(p); dung('Mức đã nhớ được đánh dấu', await p.locator('tp-lop .dai.chon').textContent() === '144p');
+    }
+    dung(ten + ': không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
+  }
+  p = await trang('/cl-mot', 'som'); await cho(1000); await mo(p); await moCL(p); dung('Chỉ có một mức: nói rõ', /chỉ có một mức/.test(await p.L('.bang').textContent())); await p.close();
+  p = await trang('/cl-plyr', 'som'); await cho(1000); await mo(p); await moCL(p); nh = await nhanCL(p); dung('Plyr: liệt kê mức, không có tự động', nh.join() === '720p,360p', nh);
+  await muc(p, '360p').tap(); await cho(1500); dung('Plyr: đổi mức', await p.V("v.currentSrc.endsWith('b.webm')")); await p.close();
+}
 
 // 4. Trang phát file trong máy
 p = await trang('/may', false); await p.setViewportSize({ width: 390, height: 844 });
