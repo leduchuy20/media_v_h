@@ -208,10 +208,19 @@ dung('Trang vẫn cố giành bằng cách khác: trả lại trình phát của
 const pd1 = await p.L('.pd').textContent(); await cho(900); const pd2 = await p.L('.pd').textContent();
 dung('Phụ đề do trang tự vẽ hiện trong trình phát và đổi theo câu', /^Câu thứ (nhất|hai)\ndòng dưới$/.test(pd1) && /^Câu thứ/.test(pd2), pd1.replace('\n', ' / '));
 if (ANH) await p.screenshot({ path: ANH + '/14-pdtrang.png' });
-await p.L('[aria-label="Phụ đề"]').evaluate(b => b.click()); await cho(200); await p.L('.dai', { hasText: 'phụ đề của trang' }).or(p.locator('tp-lop .dai').filter({ hasText: 'phụ đề của trang' })).first().tap(); await cho(400);
-dung('Tắt được phụ đề của trang', await p.L('.pd').textContent() === ''); await p.locator('tp-lop .dai').filter({ hasText: 'phụ đề của trang' }).tap(); await cho(300);
+const muc = (p, chu) => p.locator('tp-lop .dai').filter({ hasText: chu }), chuPD = p => p.L('.pd').textContent();
+const moPD = async p => { if (!await p.L('.bang').isVisible()) { await p.L('[aria-label="Phụ đề"]').evaluate(b => b.click()); await cho(200); } };
+await moPD(p); await muc(p, 'Tắt phụ đề').tap(); await cho(400);
+dung('Tắt được phụ đề của trang', await chuPD(p) === '' && await p.L('.gach').count() === 1);
+if (ANH) await p.screenshot({ path: ANH + '/17-tatpd.png' });
 await p.L('input[type=file]').setInputFiles({ name: 'rieng.srt', mimeType: '', buffer: Buffer.from(srt) }); await cho(500);
 dung('Mở file riêng thì file riêng được ưu tiên', /^Xin chào/.test(await p.L('.pd').textContent()));
+await moPD(p); if (ANH) await p.screenshot({ path: ANH + '/18-nguonpd.png' });
+await muc(p, 'Phụ đề của trang').tap(); await cho(400); const n1 = await chuPD(p); await muc(p, 'File: rieng.srt').tap(); await cho(300); const n2 = await chuPD(p);
+dung('Đổi qua lại giữa file và phụ đề của trang', /^Câu thứ/.test(n1) && /^Xin chào/.test(n2), n1.replace('\n', ' / '));
+await muc(p, 'Tắt phụ đề').tap(); await cho(900); dung('Đang có file mà tắt: phụ đề của trang không hiện thay', await chuPD(p) === '');
+await muc(p, 'Hiện phụ đề').tap(); await cho(300); dung('Bật lại thì hiện đúng file cũ', /^Xin chào/.test(await chuPD(p)));
+await muc(p, 'Tắt phụ đề').tap(); await p.L('[aria-label="Đóng bảng"]').tap();
 await p.evaluate(() => __trinhPhat.dong()); await cho(500); dung('Đóng xong thì thoát hẳn toàn màn hình', await p.evaluate(() => !document.fullscreenElement && !document.querySelector('tp-lop')));
 await p.evaluate(() => screen.orientation.dispatchEvent(new Event('change'))); dung('Đóng rồi thì trang lại nhận sự kiện xoay như thường', await p.evaluate(() => goiJW) === 2); await p.close();
 p = await trang('/jw', 'som'); await cho(400); await mo(p);
@@ -252,6 +261,17 @@ if (ANH) await p.screenshot({ path: ANH + '/16-cau-doc.png' });
 dung('Câu phụ đề: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
 p = await trang('/track', true); await mo(p); await p.V('(v.pause(),v.currentTime=9,1)'); await cho(400); await bam(p, SAU); await cho(250);
 dung('Track có sẵn của trang cũng nhảy được', Math.abs(await p.V('v.currentTime') - 12) < .1, await p.V('v.currentTime')); await p.close();
+// 3f. Tắt phụ đề do trình duyệt vẽ
+p = await trang('/track', true); await p.V("(v.textTracks[0].mode='showing',v.textTracks[0].label,1)"); await mo(p); await p.V('(v.pause(),v.currentTime=9,1)'); await cho(300);
+await moPD(p); await muc(p, 'Tắt phụ đề').tap(); await cho(300); const k1 = await p.V('v.textTracks[0].mode'); await p.V("(v.textTracks[0].mode='showing',1)"); await cho(400);
+dung('Tắt phụ đề do trình duyệt vẽ, trang bật lại cũng giữ tắt', k1 === 'hidden' && await p.V('v.textTracks[0].mode') === 'hidden');
+await p.L('[aria-label="Đóng bảng"]').tap(); await bam(p, SAU); await cho(250); dung('Đang tắt vẫn nhảy câu được', Math.abs(await p.V('v.currentTime') - 12) < .1);
+await p.evaluate(() => __trinhPhat.dong()); await cho(400); dung('Đóng trình phát: trả phụ đề của trang về như cũ', await p.V('v.textTracks[0].mode') === 'showing');
+await p.reload(); await cho(400); await p.V("(v.textTracks[0].mode='showing',1)"); await p.evaluate(userscript); await cho(300); await mo(p); await cho(300);
+dung('Tải lại trang vẫn nhớ đang tắt', await p.V('v.textTracks[0].mode') === 'hidden' && await p.L('.gach').count() === 1);
+await p.keyboard.press('c'); await cho(300); dung('Phím C bật lại', await p.V('v.textTracks[0].mode') === 'showing');
+dung('Tắt phụ đề: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
+p = await trang('/dai', true); await mo(p); await moPD(p); dung('Video không có phụ đề rời: nói rõ, không có nút tắt', await muc(p, 'Tắt phụ đề').count() === 0 && /nằm sẵn trong hình/.test(await p.L('.bang').textContent())); await p.close();
 p = await trang('/ve', true); await mo(p); await p.V('(v.currentTime=2.8,v.play(),1)'); await cho(7000);   // nghe câu 1, câu 2, đang ở câu 3
 await bam(p, SAU); dung('Phụ đề trang tự vẽ: chưa nghe thì báo', /đã nghe/.test(await p.L('.bao').textContent()));
 await bam(p, TRUOC); await cho(150); t = await p.V('v.currentTime'); if (t > 8) { await bam(p, TRUOC); await cho(150); t = await p.V('v.currentTime'); }
@@ -272,6 +292,7 @@ if (ANH) await p.screenshot({ path: ANH + '/8-may-phat.png' });
 await p.V('(v.currentTime=v.duration-0.6,1)'); await cho(2200);
 dung('Hết video thì sang video kế, vẫn toàn màn hình', await p.evaluate(() => document.querySelector('video').dataset.ten === 'b.webm' && !!document.fullscreenElement));
 dung('Tự gắn phụ đề cùng tên', /Xin chào/.test(await p.L('.pd').textContent()));
+await moPD(p); await muc(p, 'Tắt phụ đề').tap(); await p.evaluate(() => __trinhPhat.napPhuDe(new File(['1\n00:00:00,000 --> 00:00:50,000\nXin chào'], 'x.srt'))); await cho(400); dung('Đã tắt thì phụ đề tự gắn không bật lên lại', await chuPD(p) === '');
 await p.V('(v.currentTime=30,1)'); await cho(300); await p.V('(v.pause(),1)'); await cho(200);
 await p.reload(); await p.locator('#tVideo').setInputFiles([TV + '/b.webm']); await cho(700);
 t = await p.V('v.currentTime'); dung('Mở lại thì xem tiếp chỗ dở', Math.abs(t - 30) < 2, t.toFixed(1));

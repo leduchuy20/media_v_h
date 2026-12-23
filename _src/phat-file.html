@@ -50,6 +50,7 @@
     <tr><td>Vuốt dọc bên trái / phải</td><td>Độ sáng / âm lượng</td></tr>
     <tr><td>Chụm hoặc xoè hai ngón</td><td>Vừa khung hoặc lấp đầy màn hình</td></tr>
     <tr><td>‹ Câu, Lặp câu, Câu ›</td><td>Hiện khi có phụ đề: nghe lại, lặp hoặc sang câu khác. Khi đang lặp, bấm sang câu nào thì lặp câu đó</td></tr>
+    <tr><td>Nút phụ đề ở thanh trên</td><td>Tắt hoặc hiện phụ đề, đổi nguồn, chỉnh cỡ chữ. Trang nhớ lựa chọn tắt cho lần sau</td></tr>
     <tr><td>Giữ nút tròn trên trang web</td><td>Danh sách video, dùng khi mở nhầm video hoặc muốn ẩn nút ở trang đó</td></tr>
     <tr><td>Chạm ba ngón cùng lúc</td><td>Gọi lại danh sách ở trang đã ẩn nút</td></tr>
   </table></div>
@@ -123,7 +124,7 @@
     const f = e.target.files[0]; e.target.value = ''; if (!f) return;
     pd.set(goc(f.name), f);
     if (i < 0) { bao('Đã nhận phụ đề ' + f.name + '. Giờ chọn video cùng tên.'); return; }
-    if (await TP.napPhuDe(f)) bao('Đã gắn phụ đề ' + f.name + ' cho video đang mở.');
+    if (await TP.napPhuDe(f, true)) bao('Đã gắn phụ đề ' + f.name + ' cho video đang mở.');
   };
 
   const MA = JSON.parse($('ma').textContent);

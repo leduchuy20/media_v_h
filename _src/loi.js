@@ -2,14 +2,14 @@
    Luật: không innerHTML, không <style>/setAttribute('style') — YouTube, Facebook chặn bằng CSP / Trusted Types. */
 (function () {
   'use strict';
-  const PHIEN_BAN = '0.4.0';
+  const PHIEN_BAN = '0.4.1';
   const KHOA = '__trinhPhat';
   if (window[KHOA]) { window[KHOA].goi(); return; }
   const TUY_CHON = window.__trinhPhatTuyChon || {};
 
   // ---------- Tiện ích ----------
   const kep = (x, a, b) => Math.min(b, Math.max(a, x));
-  const cauHinh = { coPhuDe: 100, nutX: null, nutY: null };
+  const cauHinh = { coPhuDe: 100, tatPD: false, nutX: null, nutY: null };
   try { Object.assign(cauHinh, JSON.parse(localStorage.getItem('tp.cauhinh') || '{}')); } catch (e) {}
   const luuCauHinh = () => { try { localStorage.setItem('tp.cauhinh', JSON.stringify(cauHinh)); } catch (e) {} };
 
@@ -148,6 +148,7 @@
     .n.vua{width:54px;height:54px} .n.vua svg{width:30px;height:30px}
     .c{min-width:46px;height:46px;padding:0 10px;border-radius:23px;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
     .bat{color:#ffb84d}
+    .gach{position:relative} .gach::after{content:'';position:absolute;left:9px;top:21.5px;width:28px;height:3px;border-radius:2px;background:#fff;box-shadow:0 0 0 1.5px rgba(0,0,0,.6);transform:rotate(45deg)}
     .tg{display:flex;align-items:center;gap:10px;font-size:14px;font-variant-numeric:tabular-nums}
     .cg{display:flex;align-items:center;justify-content:space-between}
     .cg>div{display:flex;align-items:center}
@@ -338,6 +339,31 @@
     return U.pdTrang ? U.pdTrang.innerText.replace(/[ \t\u00a0]+/g, ' ').replace(/\s*\n\s*/g, '\n').trim() : '';
   }
 
+  // ---------- Tắt / chọn nguồn phụ đề ----------
+  // cauHinh.tatPD: tắt hết, nhớ cho trang này. S.nguonPD: null = tự chọn (file đã mở, không có thì theo trang), 'trang', hoặc một TextTrack
+  const trackPD = () => [...S.v.textTracks].filter(t => t.kind === 'subtitles' || t.kind === 'captions');
+  const dungTep = () => S.phuDe.length > 0 && !S.nguonPD;
+  // Phụ đề do trình duyệt vẽ thì đổi sang 'hidden', không 'disabled': chữ mất nhưng vẫn còn mốc thời gian để nhảy và lặp câu
+  const kieuGoc = new Map();
+  function datTrack(t, kieu) {
+    if (t.mode === kieu) return;
+    if (!kieuGoc.has(t)) kieuGoc.set(t, t.mode);
+    t.mode = kieu;
+  }
+  function traTrack() { kieuGoc.forEach((m, t) => { t.mode = m; }); kieuGoc.clear(); }
+  function apTrack() {   // gọi mỗi nhịp vì trang có thể tự bật lại
+    let rieng = typeof S.nguonPD === 'object' && S.nguonPD;
+    if (rieng && !trackPD().includes(rieng)) rieng = S.nguonPD = null;   // trang đã đổi video trong cùng thẻ
+    if (!cauHinh.tatPD && !rieng && !dungTep()) { if (kieuGoc.size) traTrack(); return; }
+    for (const t of trackPD()) {
+      if (t === rieng) datTrack(t, cauHinh.tatPD ? 'hidden' : 'showing');
+      else if (t.mode === 'showing') datTrack(t, 'hidden');
+    }
+  }
+  const coPD = () => S.phuDe.length > 0 || !!(U.pdTrang && U.pdTrang.isConnected) || trackPD().length > 0;
+  function tatPhuDe(b) { cauHinh.tatPD = b; luuCauHinh(); nhip(); bao(b ? 'Đã tắt phụ đề' : 'Đã bật phụ đề'); }
+  function chonNguonPD(x) { if (S.nguonPD !== x) { S.nguonPD = x; boCau(); } nhip(); }
+
   // ---------- Câu phụ đề: nhảy và lặp ----------
   // Nguồn câu, theo thứ tự: file đã mở, track có sẵn của trang, rồi tới các câu đã nghe được ghi lại từ phụ đề trang tự vẽ
   // (loại cuối không biết trước câu sau). Câu đang nghe dở có den = Infinity, tới lúc hết câu mới điền
@@ -348,15 +374,16 @@
   }
   let demCau = {};
   function dsCau() {
-    if (S.phuDe.length) { if (demCau.goc !== S.phuDe) demCau = { goc: S.phuDe, ds: gopCau(S.phuDe) }; return demCau.ds; }
-    const tr = [...S.v.textTracks].filter(t => /^(subtitles|captions)$/.test(t.kind) && t.mode !== 'disabled' && t.cues && t.cues.length).sort((a, b) => (b.mode === 'showing') - (a.mode === 'showing'))[0];
+    if (dungTep()) { if (demCau.goc !== S.phuDe) demCau = { goc: S.phuDe, ds: gopCau(S.phuDe) }; return demCau.ds; }
+    const hang = t => (t === S.nguonPD) * 4 + (t.mode === 'showing') * 2 + (kieuGoc.get(t) === 'showing');
+    const tr = trackPD().filter(t => t.mode !== 'disabled' && t.cues && t.cues.length).sort((a, b) => hang(b) - hang(a))[0];
     if (tr) {
       if (demCau.goc !== tr || demCau.n !== tr.cues.length) demCau = { goc: tr, n: tr.cues.length, ds: gopCau([...tr.cues].map(c => ({ tu: c.startTime, den: c.endTime })).filter(c => c.den > c.tu).sort((a, b) => a.tu - b.tu)) };
       return demCau.ds;
     }
     return U.cauTrang;
   }
-  const lechCau = () => S.phuDe.length ? S.lech : 0;
+  const lechCau = () => dungTep() ? S.lech : 0;
   function ghiCau(chu) {
     const v = S.v, t = v.currentTime, n = U.nghe, buoc = t - U.tCau;
     const lien = !v.seeking && buoc >= 0 && buoc < 0.6 * Math.max(1, v.playbackRate);   // vừa tua thì không biết câu bắt đầu lúc nào
@@ -409,7 +436,7 @@
   }
 
   // ---------- Trạng thái ----------
-  const S = { v: null, mo: false, tocDo: 1, sang: 1, khung: 0, a: null, b: null, khoa: false, phuDe: [], hienPD: true, hienPDTrang: true, lech: 0, tenPD: '', vPD: null, danhSach: null, cau: null };
+  const S = { v: null, mo: false, tocDo: 1, sang: 1, khung: 0, a: null, b: null, khoa: false, phuDe: [], nguonPD: null, lech: 0, tenPD: '', vPD: null, danhSach: null, cau: null };
   const KHUNG = [['contain', 'Vừa khung'], ['cover', 'Lấp đầy'], ['fill', 'Kéo giãn']];
   let lop, U = { cauTrang: [] }, hSau = [];
 
@@ -451,7 +478,7 @@
     U.nTiep = nut(null, 'Xem tiếp chỗ đang dở', () => { const t = U.moiXem; anMoi(); nhay(t); hienUI(); }, 'tiep'); U.nTiep.removeAttribute('aria-label'); U.nTiep.hidden = true;
     U.bang = tao('div', 'bang'); U.bang.hidden = true;
     U.tep = tao('input'); U.tep.type = 'file'; U.tep.hidden = true;
-    U.tep.addEventListener('change', () => { if (U.tep.files[0]) napPhuDe(U.tep.files[0]); U.tep.value = ''; });
+    U.tep.addEventListener('change', () => { if (U.tep.files[0]) napPhuDe(U.tep.files[0], true); U.tep.value = ''; });
     g.append(U.toi, U.pd, U.cu, U.tren, U.giua, U.duoi, U.bao, U.mo, U.nTiep, U.bang, U.tep);
     // Không cho chạm lọt xuống trình phát gốc của trang
     ['click', 'dblclick', 'pointerdown', 'pointerup', 'pointermove', 'mousedown', 'mouseup', 'touchstart', 'touchmove', 'touchend', 'contextmenu', 'wheel']
@@ -497,7 +524,8 @@
     const coCau = dsCau().length > 0;
     U.cau.hidden = !coCau; U.pd.classList.toggle('cao', coCau); U.nTiep.classList.toggle('cao', coCau);
     U.nLapCau.classList.toggle('bat', !!S.cau); U.nLapCau.setAttribute('aria-pressed', !!S.cau);
-    U.nPD.classList.toggle('bat', (S.hienPD && S.phuDe.length > 0) || (S.hienPDTrang && !!U.pdTrang));
+    const pd = coPD();
+    U.nPD.classList.toggle('bat', pd && !cauHinh.tatPD); U.nPD.classList.toggle('gach', pd && cauHinh.tatPD);
     U.nTruoc.hidden = U.nSau.hidden = !S.danhSach;
   }
   function nhip() {
@@ -513,15 +541,15 @@
     if (U.nguonCau !== v.currentSrc) { U.nguonCau = v.currentSrc; U.cauTrang = []; U.nghe = null; boCau(); }
     if (S.cau) datCau(S.cau);   // độ trễ có thể vừa đổi, hoặc câu đang nghe vừa hết
     kiemLap();
+    apTrack();
+    const chu = chuPDTrang();   // tắt chữ vẫn đọc, để ghi lại các câu đã nghe
+    if (!dungTep()) ghiCau(chu);
     let loi = '';
-    if (S.hienPD && S.phuDe.length) {
+    if (dungTep()) {
       const t = v.currentTime - S.lech;
       loi = S.phuDe.filter(c => c.tu <= t && t < c.den).map(c => c.loi).join('\n');
-    } else {
-      const chu = chuPDTrang();
-      if (!S.phuDe.length) ghiCau(chu);
-      if (S.hienPDTrang) loi = chu;
-    }
+    } else if (!S.nguonPD || S.nguonPD === 'trang') loi = chu;
+    if (cauHinh.tatPD) loi = '';
     if (U.pd.textContent !== loi) U.pd.textContent = loi;
     ve();
   }
@@ -610,30 +638,31 @@
     const con = [dau('Phụ đề')];
     const mo = nut(null, 'Mở file phụ đề', () => { S.dangChon = true; U.tep.click(); }, 'dai');
     mo.textContent = S.phuDe.length ? 'Đổi file khác (.srt, .vtt)' : 'Mở file .srt hoặc .vtt trong máy';
-    if (S.phuDe.length) {
-      const bt = nut(null, 'Bật tắt phụ đề', () => { S.hienPD = !S.hienPD; nhip(); lai(); }, 'dai' + (S.hienPD ? ' chon' : ''));
-      bt.textContent = (S.hienPD ? 'Đang hiện: ' : 'Đang tắt: ') + S.tenPD; con.push(bt);
+    const tat = cauHinh.tatPD, co = coPD();
+    if (co || tat) {
+      const bt = nut(null, 'Tắt phụ đề', () => { tatPhuDe(!tat); lai(); }, 'dai' + (tat ? ' chon' : '')); bt.removeAttribute('aria-label');
+      bt.textContent = tat ? 'Hiện phụ đề' : 'Tắt phụ đề'; con.push(bt);
     }
-    if (U.pdTrang && U.pdTrang.isConnected) {
-      const pt = nut(null, 'Bật tắt phụ đề của trang', () => { S.hienPDTrang = !S.hienPDTrang; nhip(); lai(); }, 'dai' + (S.hienPDTrang ? ' chon' : ''));
-      pt.textContent = (S.hienPDTrang ? 'Đang hiện' : 'Đang tắt') + ' phụ đề của trang'; con.push(pt);
+    if (tat) con.push(tao('p', 'phu', 'Phụ đề đang tắt ở trang này.' + (dsCau().length ? ' Vẫn nhảy và lặp câu được.' : '')));
+    else if (!co) con.push(tao('p', 'phu', 'Không thấy phụ đề rời nào ở video này. Nếu vẫn có chữ thì chữ nằm sẵn trong hình, không tắt được.'));
+    else {
+      const muc = (chu, chon, lam) => { const n = nut(null, chu, () => { lam(); lai(); }, 'dai' + (chon ? ' chon' : '')); n.removeAttribute('aria-label'); n.setAttribute('aria-pressed', !!chon); n.textContent = chu; con.push(n); };
+      if (S.phuDe.length) muc('File: ' + S.tenPD, dungTep(), () => chonNguonPD(null));
+      if (U.pdTrang && U.pdTrang.isConnected) muc('Phụ đề của trang', !dungTep() && (!S.nguonPD || S.nguonPD === 'trang'), () => chonNguonPD(S.phuDe.length ? 'trang' : null));
+      trackPD().forEach((t, i) => muc('Của trang: ' + (t.label || t.language || i + 1), t.mode === 'showing', () => chonNguonPD(t)));
     }
     con.push(mo);
-    if (S.phuDe.length) con.push(chinh('Độ trễ', () => (S.lech > 0 ? '+' : '') + soVN(S.lech) + ' s', () => { S.lech = +(S.lech - 0.25).toFixed(2); }, () => { S.lech = +(S.lech + 0.25).toFixed(2); }));
-    if (S.phuDe.length || U.pdTrang) con.push(chinh('Cỡ chữ', () => cauHinh.coPhuDe + '%', () => doiCo(-10), () => doiCo(10)));
-    [...S.v.textTracks].filter(t => t.kind === 'subtitles' || t.kind === 'captions').forEach((t, i) => {
-      const n = nut(null, 'Phụ đề của trang', () => { t.mode = t.mode === 'showing' ? 'disabled' : 'showing'; lai(); }, 'dai' + (t.mode === 'showing' ? ' chon' : ''));
-      n.textContent = 'Của trang: ' + (t.label || t.language || i + 1); con.push(n);
-    });
+    if (dungTep() && !tat) con.push(chinh('Độ trễ', () => (S.lech > 0 ? '+' : '') + soVN(S.lech) + ' s', () => { S.lech = +(S.lech - 0.25).toFixed(2); }, () => { S.lech = +(S.lech + 0.25).toFixed(2); }));
+    if ((dungTep() || U.pdTrang) && !tat) con.push(chinh('Cỡ chữ', () => cauHinh.coPhuDe + '%', () => doiCo(-10), () => doiCo(10)));
     b.replaceChildren(...con);
   }
   function doiCo(d) { cauHinh.coPhuDe = kep(cauHinh.coPhuDe + d, 50, 250); lop.style.setProperty('--co', cauHinh.coPhuDe / 100); luuCauHinh(); }
-  async function napPhuDe(tep) {
+  async function napPhuDe(tep, tuChon) {   // tuChon: người dùng vừa chọn file, nên bật lại phụ đề nếu đang tắt
     let ds = [];
     try { ds = docPhuDe(giaiMa(await tep.arrayBuffer())); } catch (e) {}
     S.dangChon = false;
     if (!ds.length) { tin('Không đọc được phụ đề trong file “' + tep.name + '”. Cần file .srt hoặc .vtt.'); return false; }
-    boCau(); S.phuDe = ds; S.tenPD = tep.name; S.hienPD = true; S.lech = 0; S.vPD = S.v;
+    boCau(); S.phuDe = ds; S.tenPD = tep.name; S.nguonPD = null; if (tuChon && cauHinh.tatPD) { cauHinh.tatPD = false; luuCauHinh(); } S.lech = 0; S.vPD = S.v;
     if (S.mo) { dongBang(); bao('Đã nạp ' + ds.length + ' câu phụ đề', 1600); hienUI(); }
     else if (!TUY_CHON.anNut) { tin('Đã nạp ' + ds.length + ' câu phụ đề. Bấm nút tròn để xem tiếp.'); goiNut(); }
     return true;
@@ -719,7 +748,7 @@
     const o = e.composedPath()[0];
     if (o && o.type === 'range' && /^Arrow/.test(e.key)) return;
     if (o && o.tagName === 'BUTTON' && (e.key === ' ' || e.key === 'Enter')) return;
-    const lam = { ' ': phatDung, k: phatDung, ArrowLeft: () => tua(-10), ArrowRight: () => tua(10),
+    const lam = { ' ': phatDung, k: phatDung, c: () => tatPhuDe(!cauHinh.tatPD), ArrowLeft: () => tua(-10), ArrowRight: () => tua(10),
       '>': () => { datToc(S.tocDo + 0.25); nhoToc(); bao(soVN(S.tocDo) + 'x'); }, '<': () => { datToc(S.tocDo - 0.25); nhoToc(); bao(soVN(S.tocDo) + 'x'); }, Escape: dong }[e.key];
     if (lam && !S.khoa) { e.preventDefault(); e.stopImmediatePropagation(); lam(); }
   }
@@ -729,7 +758,7 @@
     if (S.mo || !v) return;
     if (!lop) dung();
     const cha = v.parentNode, khungFS = cha instanceof ShadowRoot ? cha.host : cha, goc = v.getRootNode();
-    if (S.v !== v) { S.a = S.b = S.cau = null; U.nguonCau = null; S.sang = 1; S.khung = 0; S.tocDo = v.playbackRate || 1; if (S.vPD && S.vPD !== v) { S.phuDe = []; S.tenPD = ''; } }
+    if (S.v !== v) { S.a = S.b = S.cau = S.nguonPD = null; U.nguonCau = null; S.sang = 1; S.khung = 0; S.tocDo = v.playbackRate || 1; if (S.vPD && S.vPD !== v) { S.phuDe = []; S.tenPD = ''; } }
     S.v = v; S.mo = true; S.khoa = false; U.keo = false; U.dangPhat = null; S.dangChon = false; U.loiCu = ''; U.cho = 0; U.nhuong = false; U.ep = []; U.daHoi = ''; U.moiXem = 0; U.nTiep.hidden = true; U.pdTrang = null; U.lucPD = 0;
     if (!goc.adoptedStyleSheets.includes(cssTrang)) goc.adoptedStyleSheets = [...goc.adoptedStyleSheets, cssTrang];
     if (goc !== document && !document.adoptedStyleSheets.includes(cssTrang)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, cssTrang];
@@ -755,7 +784,7 @@
       if (khungFS.getRootNode().fullscreenElement !== khungFS && gianh++ < 5) { nhatKyLoi.push('Trang giành toàn màn hình'); document.exitFullscreen().catch(() => {}); }
     });
     const dong_ho = setInterval(nhip, 200);
-    hSau.push(() => { clearInterval(dong_ho); v.controls = coDK; v.removeAttribute('data-tp-video'); khungFS.removeAttribute('data-tp-khung');
+    hSau.push(() => { clearInterval(dong_ho); traTrack(); v.controls = coDK; v.removeAttribute('data-tp-video'); khungFS.removeAttribute('data-tp-khung');
       ['--tp-sang', '--tp-khung'].forEach(x => v.style.removeProperty(x)); lop.remove(); });
     const tocCu = parseFloat(doc('tp.toc'));
     if (tocCu >= 0.25 && tocCu <= 4 && v.playbackRate === 1 && v.duration !== Infinity && tocCu !== 1) { datToc(tocCu); bao('Tốc độ đã nhớ: ' + soVN(tocCu) + 'x', 1600); }
