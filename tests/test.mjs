@@ -11,6 +11,8 @@ const TRANG = `<!DOCTYPE html><html><head><meta name=viewport content="width=dev
 <body><div class=vo><div class=ch><video src=/a.webm muted playsinline></video><span class=dk>DK GOC</span></div></div><p>noi dung</p>
 <script nonce=abc>const v=document.querySelector('video');window.cham=0;document.querySelector('.vo').addEventListener('click',()=>window.cham++);
 setInterval(()=>{v.style.width='390px';v.style.height='220px';v.style.left='0px';v.style.top='-3px'},100);v.play()</script></body></html>`;
+// Trang tự can thiệp vào hướng xoay
+const X_KHUNG = '<div id=pl style="height:200px"><div class=media><video id=m src=/a.webm muted autoplay playsinline style="width:400px;height:200px"></video></div></div>';
 const KHAC = {
   '/dai': '<video id=m src=/d.webm muted playsinline style="width:400px;height:200px"></video>',
   '/nham': '<div class="top-banner ads"><video id=q src=/c.webm muted loop autoplay playsinline style="width:844px;height:200px"></video></div><div class=phim><video id=m src=/a.webm playsinline style="width:400px;height:180px"></video></div>',
@@ -35,10 +37,24 @@ const KHAC = {
   '/cl-vjs': '<video id=m class=video-js muted playsinline style="width:640px;height:200px"></video><script src=/lib/video.js/dist/video.min.js></script><script>{const p=videojs("m",{html5:{vhs:{overrideNative:true}}});p.src({src:"/hls/m.m3u8",type:"application/x-mpegURL"});p.muted(true);p.play()}</script>',
   '/cl-shaka': '<video id=m muted playsinline style="width:640px;height:200px"></video><script src=/lib/shaka-player/dist/shaka-player.compiled.js></script><script>(async()=>{const v=document.querySelector("video"),p=new shaka.Player();await p.attach(v);p.configure({streaming:{bufferingGoal:6,preferNativeHls:false}});await p.load("/hls/m.m3u8");v.play()})()</script>',
   '/cl-plyr': '<link rel=stylesheet href=/lib/plyr/dist/plyr.css><video id=m muted playsinline style="width:640px;height:200px"><source src=/a.webm type=video/webm size=720><source src=/b.webm type=video/webm size=360></video><script src=/lib/plyr/dist/plyr.min.js></script><script>new Plyr("#m",{iconUrl:"/x.svg",loadSprite:false,blankVideo:"",quality:{default:720,options:[720,360]}});document.querySelector("video").play()</script>',
+  // Phần đệm mức thấp còn dài phía trước, ước tính mạng thấp: hls.js giữ hết phần đó khi đổi mức
+  '/cl-ket': '<video id=m muted playsinline style="width:640px;height:200px"></video><script src=/lib/hls.js/dist/hls.min.js></script><script>{const v=document.querySelector("video"),h=new Hls({startLevel:0,maxBufferLength:40});Object.defineProperty(h,"bandwidthEstimate",{get:()=>40000});h.on("hlsManifestParsed",()=>{h.loadLevel=0});h.on("hlsFragBuffered",(e,d)=>{if(d.frag.sn===5&&h.manualLevel===0)h.loadLevel=1});h.loadSource("/hls/m.m3u8");h.attachMedia(v);v.play()}</script>',
+  // JW Player bỏ qua lần chọn đầu, chọn lại mới ăn
+  '/cl-jwket': '<div id=jw style="height:200px"><video id=m src=/a.webm muted autoplay playsinline style="width:640px;height:200px"></video></div><script>window.goi=0;window.jwplayer=i=>i?{}:{getContainer:()=>document.getElementById("jw"),getQualityLevels:()=>[{label:"Auto"},{label:"1080p",height:1080,width:1920},{label:"240p",height:240,width:426}],getCurrentQuality:()=>goi?1:2,setCurrentQuality:i=>{goi++;if(goi===2){const v=document.querySelector("video");Object.defineProperty(v,"videoWidth",{value:1920,configurable:true});Object.defineProperty(v,"videoHeight",{value:1080,configurable:true})}}}</script>',
+  // video.js: trang tự động đã chọn sẵn mức cao nhất nhưng phía trước còn đệm mức thấp
+  '/cl-vjsket': '<video id=m class=video-js muted playsinline style="width:640px;height:200px"></video><script src=/lib/video.js/dist/video.min.js></script><script>{const p=videojs("m",{html5:{vhs:{overrideNative:true,limitRenditionByPlayerDimensions:false}}});p.src({src:"/hls/m.m3u8",type:"application/x-mpegURL"});p.muted(true);p.play();window.sanSang=0;p.one("loadedmetadata",()=>{const k=p.tech(true).vhs;k.representations().forEach(r=>r.enabled(r.height===144));setTimeout(()=>{const d=k.playlistController_,m=d.main().playlists;m.forEach(x=>delete x.disabled);d.switchMedia_(m.find(x=>x.attributes.RESOLUTION.height===720),"abr");setTimeout(()=>{sanSang=1},400)},5000)})}</script>',
   '/cl-may': '<video id=m src=/hls/m.m3u8 muted autoplay playsinline style="width:640px;height:200px"></video>',
   '/cl-yt': '<div class=html5-video-player><video id=m src=/a.webm muted autoplay playsinline style="width:640px;height:200px"></video></div><script>{let q="auto";Object.assign(document.querySelector(".html5-video-player"),{getAvailableQualityData:()=>[{qualityLabel:"1080p Premium",quality:"hd1080",isPlayable:false},{qualityLabel:"720p60",quality:"hd720",isPlayable:true},{qualityLabel:"360p",quality:"medium",isPlayable:true}],getPreferredQuality:()=>q,setPlaybackQualityRange(a,b){q=a;window.goiYT=[a,b]}})}</script>',
   // Băng thông, mạng chậm, máy chủ ngắt: từ mảnh thứ 5 trở đi máy chủ trở chứng theo tên thư mục
   ...Object.fromEntries(['hls', 'hls403', 'hlstreo', 'hlscham'].map(k => ['/ng-' + k, `<video id=m muted playsinline style="width:640px;height:200px"></video><script src=/lib/hls.js/dist/hls.min.js></script><script>{const v=document.querySelector("video"),h=new Hls({maxBufferLength:6});h.loadSource("/${k}/mot.m3u8");h.attachMedia(v);v.play()}</script>`])),
+  '/x-thuong': X_KHUNG,
+  '/x-nha': X_KHUNG + '<script>document.addEventListener("fullscreenchange",()=>setTimeout(()=>screen.orientation.unlock(),500))</script>',
+  '/x-nhaxoay': X_KHUNG + '<script>addEventListener("resize",()=>{if(screen.orientation.type.startsWith("land"))setTimeout(()=>screen.orientation.unlock(),50)})</script>',
+  '/x-khoadoc': X_KHUNG + '<script>document.addEventListener("fullscreenchange",()=>setTimeout(()=>screen.orientation.lock("portrait").catch(()=>{}),400))</script>',
+  '/x-gianh': X_KHUNG + '<script>{const pl=document.querySelector("#pl");addEventListener("resize",()=>{if(screen.orientation.type.startsWith("land"))pl.requestFullscreen().catch(()=>{})});document.addEventListener("fullscreenchange",()=>{document.fullscreenElement===pl?screen.orientation.lock("landscape"):screen.orientation.unlock()})}</script>',
+  '/x-thoat': X_KHUNG + '<script>addEventListener("resize",()=>{if(document.fullscreenElement)document.exitFullscreen()})</script>',
+  '/x-khungkhac': X_KHUNG + '<script></script>',
+  '/x-cham': '<div id=pl style="height:200px"><video id=m muted playsinline style="width:400px;height:200px"></video></div>',
   '/khoa': '<video id=m src=/a.webm muted autoplay playsinline style="width:400px;height:200px"></video><script>const v=document.querySelector("video");let x=0;v.addEventListener("timeupdate",()=>{if(!v.seeking&&v.currentTime<x+2)x=Math.max(x,v.currentTime)});v.addEventListener("seeking",()=>{if(v.currentTime>x+2)v.currentTime=x});v.addEventListener("ratechange",()=>{if(v.playbackRate!==1)v.playbackRate=1})</script>',
   '/hong': '<video id=m src=/a.webm muted autoplay playsinline style="width:400px;height:200px"></video>',
   '/chua': '<video style="width:400px;height:200px"></video>'
@@ -74,8 +90,18 @@ const cx = await br.newContext({ viewport: { width: 844, height: 390 }, isMobile
 const cho = ms => new Promise(k => setTimeout(k, ms));
 const userscript = fs.readFileSync(path.join(GOC, 'trinh-phat.user.js'), 'utf8');
 
-async function trang(url, us) {
+// Điện thoại giả đang cầm dọc: lock / unlock đổi hướng sau 300 ms, thoát fullscreen thì tự nhả khoá như Chrome Android
+const MAY_XOAY = `(()=>{ if (window!==top) return; let khoa=null, huong='portrait-primary', hen=0; const O=ScreenOrientation.prototype; window.nk=[];
+ const ap=()=>{clearTimeout(hen);hen=setTimeout(()=>{const m=khoa&&khoa.startsWith('landscape')?'landscape-primary':'portrait-primary';if(m!==huong){huong=m;nk.push(m.split('-')[0]);screen.orientation.dispatchEvent(new Event('change'));dispatchEvent(new Event('orientationchange'));dispatchEvent(new Event('resize'))}},300)};
+ Object.defineProperty(O,'type',{configurable:true,get:()=>huong});
+ O.lock=function(k){if(!document.fullscreenElement)return Promise.reject(new DOMException('x','SecurityError'));khoa=k;ap();return Promise.resolve()};
+ O.unlock=function(){khoa=null;ap()};
+ document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement){khoa=null;ap()}},true);})();`;
+// Người dùng bấm Back: trình duyệt tự thoát, không qua lệnh exitFullscreen của trang (lệnh đó đang bị giữ lại)
+const thoatThat = p => p.evaluate(() => { const f = document.createElement('iframe'); (document.body || document.documentElement).append(f); const g = f.contentWindow.Document.prototype.exitFullscreen; return g.call(document).finally(() => f.remove()); });
+async function trang(url, us, truoc) {
   const p = await cx.newPage(); p.loi = [];
+  if (truoc) await p.addInitScript(truoc);
   if (us === 'som') await p.addInitScript(userscript);
   p.on('pageerror', e => p.loi.push(e.message)); p.on('console', m => { if (m.type() === 'error') p.loi.push(m.text()); });
   await p.goto(G + url); await p.evaluate(() => localStorage.clear()).catch(() => {}); await cho(500);
@@ -144,7 +170,7 @@ dung('Chạm không lọt xuống trang', await p.evaluate(() => window.cham) ==
 await moUI(); await p.L('[aria-label="Đóng trình phát"]').tap(); await cho(500);
 dung('Đóng: trả trang về như cũ', await p.evaluate(() => !document.fullscreenElement && !document.querySelector('tp-lop,[data-tp-video],[data-tp-khung]') && document.querySelector('video').getBoundingClientRect().height === 220));
 dung('Nút tròn hiện lại', await p.locator('tp-nut .noi').isVisible());
-await p.locator('tp-nut .noi').tap(); await cho(600); await p.evaluate(() => document.exitFullscreen()); await cho(500);
+await p.locator('tp-nut .noi').tap(); await cho(600); await thoatThat(p); await cho(500);
 dung('Phím Back của Android (thoát fullscreen) cũng đóng', await p.locator('tp-lop').count() === 0);
 await p.setViewportSize({ width: 390, height: 844 }); await cho(200); await p.locator('tp-nut .noi').tap(); await cho(700);
 if (ANH) await p.screenshot({ path: ANH + '/6-doc.png' });
@@ -318,6 +344,8 @@ dung('YouTube: liệt kê mức, bỏ mức trả phí', nh.join() === 'Tự đ�
 dung('YouTube: đổi mức', await p.evaluate(() => window.goiYT.join()) === 'hd720,hd720'); await muc(p, 'Tự động').tap(); dung('YouTube: về tự động', await p.evaluate(() => window.goiYT.join()) === 'auto,auto'); await p.close();
 p = await trang('/nham2', 'som'); await mo(p); await moCL(p); dung('Trang không có cách đổi: nói rõ', /không để trình phát đổi được/.test(await p.L('.bang').textContent()));
 dung('Thông tin báo lỗi có dòng chất lượng', /Chất lượng: không thấy/.test(await p.evaluate(() => __trinhPhat.thongTin()))); await p.close();
+p = await trang('/cl-jwket', 'som'); await cho(300); await mo(p); await moCL(p); await muc(p, '1080p').tap(); await cho(1500); const goi1 = await p.evaluate(() => goi); await cho(3500);
+dung('Trang không ăn lần chọn đầu: trình phát tự chọn lại, chỉ một lần nữa là đủ', goi1 === 1 && await p.evaluate(() => goi) === 2, goi1 + ' → ' + await p.evaluate(() => goi)); await cho(6000); dung('Đã lên rồi thì không gọi nữa', await p.evaluate(() => goi) === 2); await p.close();
 if (!TVIEN) console.log('  (bỏ qua test chất lượng với thư viện thật: thiếu thư mục node_modules)');
 else {
   for (const [url, ten, kieu] of [['/cl-hls', 'hls.js giấu trong hàm, trang chỉ để tự động', 'som'], ['/cl-dau', 'hls.js có sẵn trước khi chạy dấu trang', true], ['/cl-jw', 'JW Player', 'som'], ['/cl-vjs', 'video.js', 'som'], ['/cl-shaka', 'Shaka', 'som'], ['/cl-may', 'trình duyệt tự phát .m3u8', 'som']]) {
@@ -334,9 +362,25 @@ else {
     }
     dung(ten + ': không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
   }
+  p = await trang('/cl-ket', 'som'); await cho(2500); await mo(p); await cho(500); await moCL(p); const k0 = await p.V('[v.videoWidth, v.buffered.end(v.buffered.length-1) - v.currentTime]'), k1 = Date.now();
+  await muc(p, '720p').tap(); const k2 = await denCo(p, 1280), k3 = (Date.now() - k1) / 1000; dung('Còn đệm dài mức thấp (hls.js): bấm một lần là lên thẳng 720p, không phải xem hết phần đệm', k0[0] === 256 && k0[1] > 14 && k2 && k3 < 9, [k0.join(), k2, k3.toFixed(1)]);
+  await cho(1300); dung('Lên mức xong vẫn phát, bảng cập nhật độ phân giải', await p.V('!v.paused') && /1280×720/.test(await p.L('.bang').textContent())); await p.close();
+  p = await trang('/cl-vjsket', 'som'); await cho(500); await mo(p); for (let i = 0; i < 60 && !await p.evaluate(() => window.sanSang); i++) await cho(200); await moCL(p); const j0 = await p.V('v.videoWidth'), j1 = Date.now();
+  await muc(p, '720p').tap(); const j2 = await denCo(p, 1280), j3 = (Date.now() - j1) / 1000; dung('video.js đã tự chọn sẵn mức cao: bấm vẫn bỏ phần đệm mức thấp', j0 === 256 && j2 && j3 < 7, [j0, j2, j3.toFixed(1)]); await p.close();
   p = await trang('/cl-mot', 'som'); await cho(1000); await mo(p); await moCL(p); dung('Chỉ có một mức: nói rõ', /chỉ có một mức/.test(await p.L('.bang').textContent())); await p.close();
   p = await trang('/cl-plyr', 'som'); await cho(1000); await mo(p); await moCL(p); nh = await nhanCL(p); dung('Plyr: liệt kê mức, không có tự động', nh.join() === '720p,360p', nh);
   await muc(p, '360p').tap(); await cho(1500); dung('Plyr: đổi mức', await p.V("v.currentSrc.endsWith('b.webm')")); await p.close();
+}
+
+// 3k. Trang tự nhả khoá xoay, khoá về dọc, giành hoặc thoát toàn màn hình
+for (const [ten, chu] of [['thuong', 'trang không can thiệp'], ['nha', 'trang nhả khoá sau khi vào toàn màn hình'], ['nhaxoay', 'trang nhả khoá khi thấy vừa xoay'], ['khoadoc', 'trang khoá về dọc'], ['gianh', 'trang giành toàn màn hình khi xoay'], ['thoat', 'trang thoát toàn màn hình khi xoay'], ['khungkhac', 'lệnh nhả tới từ khung khác'], ['cham', 'mở lúc phim chưa tải']]) {
+  p = await trang('/x-' + ten, 'som', MAY_XOAY + 'window.nhaThat=ScreenOrientation.prototype.unlock;');
+  if (ten === 'cham') { await p.evaluate(() => { __trinhPhat.mo(document.querySelector('video')); }); await cho(700); await p.V("(v.src='/a.webm',v.play(),1)"); } else await mo(p);
+  if (ten === 'khungkhac') { await cho(500); await p.evaluate(() => nhaThat.call(screen.orientation)); }
+  await cho(2600); const x = await p.evaluate(() => [nk.join('>'), __trinhPhat.trangThai.mo, screen.orientation.type.split('-')[0]]);
+  dung('Xoay ngang và giữ ngang: ' + chu, x[1] && x[2] === 'landscape' && (ten === 'khungkhac' || x[0] === 'landscape'), x[0]);
+  if (ten === 'nha') { await p.L('[aria-label*="oay"]').first().evaluate(b => b.click()); await cho(1500); dung('Tự bấm nút xoay thì vẫn về dọc được, không bị kéo lại', await p.evaluate(() => screen.orientation.type) === 'portrait-primary' || await p.evaluate(() => innerWidth < innerHeight)); }
+  await p.evaluate(() => __trinhPhat.dong()); await cho(700); dung('Đóng thì trả về dọc: ' + chu, await p.evaluate(() => screen.orientation.type === 'portrait-primary' && !document.fullscreenElement) && p.loi.length === 0, p.loi.join(' | ')); await p.close();
 }
 
 // 3h. Quảng cáo của trang: cú chạm trong trình phát không lọt ra, quảng cáo giữa phim thì báo

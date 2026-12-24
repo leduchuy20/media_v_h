@@ -2,7 +2,7 @@
    Luật: không innerHTML, không <style>/setAttribute('style') — YouTube, Facebook chặn bằng CSP / Trusted Types. */
 (function () {
   'use strict';
-  const PHIEN_BAN = '0.6.2';
+  const PHIEN_BAN = '0.6.3';
   const KHOA = '__trinhPhat';
   if (window[KHOA]) { window[KHOA].goi(); return; }
   const TUY_CHON = window.__trinhPhatTuyChon || {};
@@ -528,6 +528,7 @@
   // ---------- Chất lượng ----------
   // Không có cách chung: phải nói chuyện với thư viện phát của trang. Mỗi hàm dưới nhận thẻ video, trả { ten, muc, tuDong, dat } hoặc null.
   // muc: [{ id, cao, bps, nhan }]; dat(id) đổi mức, dat(null) về tự động; tuDong: true / false, hoặc null nếu không có chế độ tự động
+  // ep(id), nếu có: gọi khi đã chọn mức cao hơn mà vài giây sau vẫn phát mức cũ (xem theoCL)
   const NAC = [144, 240, 360, 480, 540, 720, 1080, 1440, 2160, 4320];
   function capMuc(w, h) {   // phim 1920x800 vẫn gọi là 1080p, video dọc 1080x1920 cũng vậy
     const c = w && h ? (w >= h ? Math.max(h, w * 9 / 16) : Math.max(w, h * 9 / 16)) : h || 0;
@@ -552,12 +553,24 @@
     } catch (e) {}
     return null;
   }
+  // hls.js: nextLevel giữ lại phần đã đệm nếu ước tính mạng chưa kịp, có khi phải xem hết cả đoạn mức thấp.
+  // Khi lên mức cao thì chỉ giữ khoảng 4 giây phía trước cho khỏi đứng hình, phần xa hơn bỏ để tải lại mức mới
+  function boDemCu(h, v, id) {
+    const sc = h.streamController, t = v.currentTime, muc = h.levels[id];
+    if (!muc || !v.readyState || capMuc(muc.width, muc.height) <= mucThat(v)) return;
+    try {
+      const f = sc.getBufferedFrag(t + 4); if (!f || f.level === id) return;
+      const het = f.start + f.duration, sau = sc.getBufferedFrag(het + 0.5); if (!sau || sau.level === id) return;   // không còn đoạn mức cũ nào phía sau
+      sc.abortCurrentFrag && sc.abortCurrentFrag();
+      sc.flushMainBuffer(het + Math.min(0.5, sau.duration / 4), Infinity);
+    } catch (e) { if (demSan(v) > 8) h.currentLevel = id; }   // bản hls.js lạ: bỏ hết phần đệm, hình đứng một chút
+  }
   const nguonHLS = new WeakMap();   // video phát thẳng .m3u8: { goc, muc, dang }
   const CACH = [
     function youtube(v) {
       const p = v.closest('.html5-video-player'); if (!p || !p.setPlaybackQualityRange) return null;
       const muc = p.getAvailableQualityData().filter(q => q.isPlayable !== false && q.quality !== 'auto').map(q => ({ id: q.quality, cao: parseInt(q.qualityLabel) || 0, nhan: q.qualityLabel }));
-      return { ten: 'YouTube', muc, tuDong: p.getPreferredQuality() === 'auto', dang: p.getPreferredQuality(), dat: id => p.setPlaybackQualityRange(id || 'auto', id || 'auto') };
+      return { ten: 'YouTube', muc, tuDong: p.getPreferredQuality() === 'auto', dang: p.getPreferredQuality(), dat: id => p.setPlaybackQualityRange(id || 'auto', id || 'auto'), ep: id => p.setPlaybackQualityRange(id, id) };
     },
     function jw(v) {
       if (typeof window.jwplayer !== 'function') return null;
@@ -566,25 +579,35 @@
       const ds = p && p.getQualityLevels(); if (!ds || !ds.length) return null;
       const tu = ds.length > 1 && !ds[0].height && !ds[0].bitrate && (/auto|tự/i.test(ds[0].label) || !!ds[1].height), dang = p.getCurrentQuality();
       const muc = ds.map((l, i) => ({ id: i, cao: capMuc(l.width, l.height) || parseInt((/(\d{3,4})\s*p/i.exec(l.label) || [])[1]) || 0, bps: l.bitrate, nhan: l.label })).slice(tu ? 1 : 0);
-      return { ten: 'JW Player', muc, tuDong: tu ? dang === 0 : null, dang, dat: id => p.setCurrentQuality(id == null ? 0 : id) };
+      return { ten: 'JW Player', muc, tuDong: tu ? dang === 0 : null, dang, dat: id => p.setCurrentQuality(id == null ? 0 : id), ep: id => p.setCurrentQuality(id) };
     },
     function hls(v) {
       const h = timHls(v); if (!h || !h.levels.length) return null;
-      return { ten: 'hls.js', muc: h.levels.map((l, i) => ({ id: i, cao: capMuc(l.width, l.height), bps: l.bitrate, nhan: l.name })), tuDong: h.autoLevelEnabled, dang: h.manualLevel, dat: id => { h.nextLevel = id == null ? -1 : id; } };
+      return { ten: 'hls.js', muc: h.levels.map((l, i) => ({ id: i, cao: capMuc(l.width, l.height), bps: l.bitrate, nhan: l.name })), tuDong: h.autoLevelEnabled, dang: h.manualLevel, dat: id => { h.nextLevel = id == null ? -1 : id; if (id != null) boDemCu(h, v, id); }, ep: id => { if (h.manualLevel !== id) h.nextLevel = id; boDemCu(h, v, id); } };
     },
     function videojs(v) {
       if (!window.videojs || !window.videojs.getPlayers) return null;
       const p = Object.values(window.videojs.getPlayers()).find(x => x && x.el && x.el() && x.el().contains(v)), k = p && p.tech(true), h = k && (k.vhs || k.hls), r = h && h.representations && h.representations();
       if (!r || !r.length) return null;
-      const bat = r.filter(x => x.enabled());
+      const bat = r.filter(x => x.enabled()), bo = h.playlistController_ || h.masterPlaylistController_, taiDS = bo && (bo.mainPlaylistLoader_ || bo.masterPlaylistLoader_);
       return { ten: 'video.js', muc: r.map(x => ({ id: x.id, cao: capMuc(x.width, x.height), bps: x.bandwidth })), tuDong: bat.length > 1, dang: bat[0] && bat[0].id, dat: id => {
+        // Trang tự động đã chọn sẵn đúng mức này: fastQualityChange_ thấy trùng nên bỏ qua, phần đệm mức thấp phải phát cho hết
+        const m = r.find(x => x.id === id); let sanRoi = false;
+        try { sanRoi = !!m && bat.length > 1 && taiDS.media().id === id && capMuc(m.width, m.height) !== mucThat(v); } catch (e) {}
         r.filter(x => x.id === id).forEach(x => x.enabled(true));   // bật mức cần trước, có lúc không còn mức nào bật thì nó đứng yên
         r.forEach(x => x.enabled(id == null || x.id === id));
-        const d = h.playlistController_ || h.masterPlaylistController_;   // không có bước này thì phải xem hết 30 giây đã tải mới thấy mức mới
-        if (id == null || !d || !d.fastQualityChange_) return;
-        d.fastQualityChange_();
-        // Lỗi của video.js: mức đã tải danh sách từ trước thì nó đổi ngay, nhưng quên bỏ phần đã đệm
-        setTimeout(() => { try { if (d.waitingForFastQualityPlaylistReceived_ && d.mainPlaylistLoader_.media().id === id) d.runFastQualitySwitch_(); } catch (e) {} }, 300);   // nó hoãn việc đổi 100 ms
+        if (id == null || !bo || !bo.fastQualityChange_) return;
+        bo.fastQualityChange_();   // không có bước này thì phải xem hết 30 giây đã tải mới thấy mức mới
+        // Lỗi của video.js 8: mức đã tải danh sách từ trước thì nó đổi ngay, nhưng quên bỏ phần đã đệm.
+        // Lỗi của video.js 7: trong lúc chờ danh sách của mức mới, nó tải thêm vài đoạn của mức cũ (240p lên 1080p mà kẹt ở 480p)
+        const cu7 = !bo.runFastQualitySwitch_ && taiDS && taiDS.media().id !== id; let lan = 0;
+        const hen = setInterval(() => { try {
+          if (++lan > 100 || !m.enabled()) { clearInterval(hen); return; }
+          if (lan < 3 || taiDS.media().id !== id) return;   // nó hoãn việc đổi 100 ms, rồi còn chờ tải danh sách
+          clearInterval(hen);
+          if (!(bo.waitingForFastQualityPlaylistReceived_ || sanRoi || cu7)) return;
+          bo.runFastQualitySwitch_ ? bo.runFastQualitySwitch_() : bo.mainSegmentLoader_.resetEverything(() => k.setCurrentTime(k.currentTime()));
+        } catch (e) { clearInterval(hen); } }, 100);
       } };
     },
     function shaka(v) {
@@ -636,19 +659,22 @@
     const trung = ds.filter(x => x.cao === m.cao).length > 1;
     return !m.cao ? m.nhan || (m.bps ? mb(m.bps) : 'Mức ' + m.id) : (/^\d+p\d*$/.test(m.nhan) ? m.nhan : m.cao + 'p') + (trung && m.bps ? ' · ' + mb(m.bps) : '');
   }
+  function henCL(m) { U.choCL = m && m.cao && m.cao !== mucThat(S.v) ? { id: m.id, cao: m.cao, luc: Date.now(), dem: 0 } : null; }
   function datCL(c, m) {
     U.lucCLdat = Date.now();
     try { c.dat(m ? m.id : null); } catch (e) { baoLoi('Trang này không cho đổi chất lượng.'); return; }
     cauHinh.cl = m ? m.cao : 0; luuCauHinh();
-    U.choCL = m && m.cao && m.cao !== mucThat(S.v) ? { cao: m.cao, luc: Date.now() } : null;
+    henCL(m);
     bao(m ? (U.choCL ? 'Đang chuyển sang ' : 'Đã giữ ') + tenMuc(m, c.muc) : 'Chất lượng tự động', 1600);
   }
   // Mỗi giây một lần: áp mức đã nhớ cho video mới, và xem mức vừa chọn có thật sự ăn không
   function theoCL() {
     const v = S.v, k = U.choCL;
-    if (k && mucThat(v) === k.cao) { U.choCL = null; bao('Đã chuyển sang ' + k.cao + 'p', 1600); }
+    if (k && mucThat(v) === k.cao) { U.choCL = null; bao('Đã chuyển sang ' + k.cao + 'p', 1600); if (!U.bang.hidden && U.loaiBang === 'cl') moBang('cl'); }
     else if (k && v.paused) k.luc = Date.now();
     else if (k && Date.now() - k.luc > 40000) { U.choCL = null; baoLoi('Trang vẫn phát ' + mucThat(v) + 'p, có thể không cho đổi.'); }
+    // Lên mức cao mà vẫn kẹt ở đoạn đã đệm: tự nhấn lại thay người dùng. Xuống mức thấp thì thôi, vì phần đệm mức cao đang giúp khỏi đứng hình
+    else if (k && k.cao > mucThat(v) && [3, 8, 16].includes(++k.dem)) try { const c = docCL(v); if (c && c.ep && c.muc.some(m => m.id === k.id)) { U.lucCLdat = Date.now(); c.ep(k.id); } } catch (e) {}
     if (U.clSrc !== v.currentSrc) { U.clSrc = v.currentSrc; U.clThu = 0; }
     if (!cauHinh.cl || U.clThu >= 15 || TUY_CHON.anNut) return;
     U.clThu++;
@@ -656,7 +682,7 @@
     U.clThu = 99;
     if (!c.tuDong) return;   // trang đang giữ một mức rồi thì thôi
     const co = c.muc.filter(m => m.cao), m = co.find(x => x.cao <= cauHinh.cl) || co[co.length - 1]; if (!m) return;
-    try { U.lucCLdat = Date.now(); c.dat(m.id); if (m.cao !== mucThat(v)) bao('Chất lượng đã nhớ: ' + m.cao + 'p', 1600); } catch (e) {}
+    try { U.lucCLdat = Date.now(); c.dat(m.id); henCL(m); if (U.choCL) bao('Chất lượng đã nhớ: ' + m.cao + 'p', 1600); } catch (e) {}
   }
 
   // ---------- Câu phụ đề: nhảy và lặp ----------
@@ -892,11 +918,39 @@
   }
   function datKhung(i) { S.khung = i; S.v.style.setProperty('--tp-khung', KHUNG[i][0]); bao(KHUNG[i][1]); }
   function doiKhung() { datKhung((S.khung + 1) % 3); hienUI(); }
-  function khoaXoay(kieu) { try { const p = screen.orientation.lock(kieu); p && p.then(() => { U.kieu = kieu; }, () => {}); } catch (e) {} }
+  // Có trang tự nhả khoá xoay, khoá về dọc hoặc thoát toàn màn hình ngay khi thấy màn hình vừa xoay, làm máy xoay ngang rồi bật lại dọc.
+  // Lúc trình phát đang mở thì các lệnh đó của trang không có tác dụng; lệnh của mình gọi qua GOC
+  const GOC = {};
+  function giuLenh(vat, ten, khiNao, tra) {
+    try {
+      const g = vat[ten]; if (typeof g !== 'function') return;
+      GOC[ten] = g;
+      vat[ten] = function () { if (!khiNao()) return g.apply(this, arguments); const c = 'Trang gọi ' + ten + ', đã giữ lại'; if (!nhatKyLoi.includes(c)) nhatKyLoi.push(c); return tra(); };
+    } catch (e) {}
+  }
+  if (!TUY_CHON.anNut) {
+    if (window.ScreenOrientation) { giuLenh(ScreenOrientation.prototype, 'lock', () => S.mo, () => Promise.resolve()); giuLenh(ScreenOrientation.prototype, 'unlock', () => S.mo, () => {}); }
+    const lopMinh = () => S.mo && U.khungFS && U.khungFS.getRootNode().fullscreenElement === U.khungFS;   // trang đưa lớp khác lên trên rồi tự bỏ lớp đó thì kệ
+    ['exitFullscreen', 'webkitExitFullscreen', 'webkitCancelFullScreen'].forEach(t => giuLenh(Document.prototype, t, lopMinh, () => Promise.resolve()));
+  }
+  const goiLenh = (ten, vat, ...a) => (GOC[ten] || vat[ten]).apply(vat, a), thoatFS = () => goiLenh('exitFullscreen', document).catch(() => {});
+  function khoaXoay(kieu, khiHong) {
+    U.huong = kieu; U.lanHuong = 0;
+    const hong = () => { U.huong = null; khiHong && khiHong(); };
+    try { goiLenh('lock', screen.orientation, kieu).then(() => xemHuong(900), e => e && e.name === 'AbortError' ? xemHuong(300) : hong()); } catch (e) { hong(); }
+  }
+  // Lệnh nhả khoá có thể tới từ khung khác (trang ngoài của video nhúng) nên không chặn được: thấy sai hướng thì khoá lại, tối đa 4 lần
+  function xemHuong(ms) {
+    clearTimeout(U.henHuong);
+    U.henHuong = setTimeout(() => {
+      if (!S.mo || !U.huong || !document.fullscreenElement || screen.orientation.type.startsWith(U.huong) || U.lanHuong >= 4) return;
+      U.lanHuong++; nhatKyLoi.push('Màn hình bị xoay lại, đã khoá lại');
+      try { goiLenh('lock', screen.orientation, U.huong).then(() => xemHuong(900), () => {}); } catch (e) {}
+    }, ms);
+  }
   function xoay() {
     const ngang = innerWidth > innerHeight;
-    try { screen.orientation.lock(ngang ? 'portrait' : 'landscape').catch(() => bao('Máy này không cho xoay tự động', 1500)); }
-    catch (e) { bao('Máy này không cho xoay tự động', 1500); }
+    khoaXoay(ngang ? 'portrait' : 'landscape', () => bao('Máy này không cho xoay tự động', 1500));
     hienUI();
   }
   function khoa(b) { S.khoa = b; dongBang(); hienUI(); if (b) bao('Đã khoá. Chạm màn hình để hiện nút mở', 1600); }
@@ -1092,15 +1146,17 @@
     const nghe = (d, t, f, o) => { d.addEventListener(t, f, o); hSau.push(() => d.removeEventListener(t, f, o)); };
     ['play', 'pause', 'ended'].forEach(t => nghe(v, t, () => { if (t === 'play') U.tuDung = false; if (t === 'pause') xemDung(v); ve(); hienUI(); }));
     ['playing', 'loadeddata', 'ratechange'].forEach(t => nghe(v, t, giuToc));
-    nghe(v, 'loadedmetadata', () => { U.ten.textContent = v.dataset.ten || document.title; });
+    const xoayTheoPhim = () => { if (S.mo && S.v === v && daVao && !U.huong && v.videoWidth) khoaXoay(v.videoWidth >= v.videoHeight ? 'landscape' : 'portrait'); };
+    nghe(v, 'loadedmetadata', () => { U.ten.textContent = v.dataset.ten || document.title; xoayTheoPhim(); });   // mở lúc phim chưa tải xong thì giờ mới biết phim ngang hay dọc
     nghe(window, 'keydown', phim, true); nghe(window, 'pagehide', luuCho);
+    U.khungFS = khungFS; U.huong = null;
     let daVao = false;   // sự kiện thoát fullscreen của video trước có thể tới muộn, đừng để nó đóng video mới
     let gianh = 0;
     nghe(document, 'fullscreenchange', () => {
       if (!S.mo || !daVao || khungFS.getAttribute('data-tp-khung') !== '') return;
       if (!khungFS.matches(':fullscreen')) { dong(); return; }
       // Trang đưa khung khác lên trên (JW Player...): bỏ đúng lớp đó, lớp của mình nằm ngay dưới
-      if (khungFS.getRootNode().fullscreenElement !== khungFS && gianh++ < 5) { nhatKyLoi.push('Trang giành toàn màn hình'); document.exitFullscreen().catch(() => {}); }
+      if (khungFS.getRootNode().fullscreenElement !== khungFS && gianh++ < 5) { nhatKyLoi.push('Trang giành toàn màn hình'); thoatFS(); }
     });
     const dong_ho = setInterval(nhip, 200);
     hSau.push(() => { clearInterval(dong_ho); traTrack(); v.controls = coDK; v.removeAttribute('data-tp-video'); khungFS.removeAttribute('data-tp-khung');
@@ -1108,7 +1164,7 @@
     const tocCu = parseFloat(doc('tp.toc'));
     if (tocCu >= 0.25 && tocCu <= 4 && v.playbackRate === 1 && v.duration !== Infinity && tocCu !== 1) { datToc(tocCu); bao('Tốc độ đã nhớ: ' + soVN(tocCu) + 'x', 1600); }
     veNut(); nhip(); hienUI();
-    try { await khungFS.requestFullscreen({ navigationUI: 'hide' }); daVao = true; if (S.mo && v.videoWidth) khoaXoay(v.videoWidth >= v.videoHeight ? 'landscape' : 'portrait'); }
+    try { await khungFS.requestFullscreen({ navigationUI: 'hide' }); daVao = true; xoayTheoPhim(); }
     catch (e) {      // iframe không cho fullscreen: phủ kín khung, gỡ transform của các thẻ cha để position:fixed bám đúng cửa sổ
       if (!S.mo) return;
       khungFS.setAttribute('data-tp-khung', 'phu');
@@ -1121,12 +1177,12 @@
   function dong() {
     if (!S.mo) return;
     luuCho(); anMoi();
-    S.mo = false; clearTimeout(U.hen);
+    S.mo = false; clearTimeout(U.hen); clearTimeout(U.henHuong); U.huong = null;
     const dangFS = lop.parentNode && document.fullscreenElement;
     const phu = S.v.closest('[data-tp-khung="phu"]');
     hSau.splice(0).forEach(f => f());
-    try { screen.orientation.unlock(); } catch (e) {}
-    const xong = dangFS && !phu ? document.exitFullscreen().catch(() => {}) : null;
+    try { goiLenh('unlock', screen.orientation); } catch (e) {}
+    const xong = dangFS && !phu ? thoatFS() : null;
     veNut();
     return xong;
   }
@@ -1218,7 +1274,7 @@
   document.readyState === 'loading' ? document.addEventListener('DOMContentLoaded', batDau, { once: true }) : batDau();
   // JW Player tự vào toàn màn hình khi máy xoay ngang, đè lên trình phát của mình. Lúc đang mở thì giữ sự kiện xoay lại.
   // screen.orientation gọi listener theo thứ tự đăng ký, nên phải đăng ký trước trang (@run-at document-start)
-  const giuXoay = e => { if (S.mo) e.stopImmediatePropagation(); };
+  const giuXoay = e => { if (S.mo) { e.stopImmediatePropagation(); xemHuong(250); } };
   try { screen.orientation.addEventListener('change', giuXoay, true); } catch (e) {}
   addEventListener('orientationchange', giuXoay, true);
   document.addEventListener('play', e => {   // phát do người dùng bấm, không tính video tự chạy
