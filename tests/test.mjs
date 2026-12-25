@@ -443,6 +443,45 @@ if (TVIEN) {
   p = await trang('/ng-hlstreo', 'som'); await cho(500); await mo(p); await cho(3000); await p.route('**/favicon.ico*', x => x.abort()); const c5 = await doiBao(p, /Mạng|Máy chủ|Không vào|mất mạng/, 40000); dung('Không vào được cả trang: báo do mạng', /Không vào được cả trang/.test(c5), c5); await p.close();
 }
 
+// 3l. Bản 0.7: hai dòng phụ đề, nền và độ cao chữ
+const srt2 = (chu, d = 0) => Array.from({ length: 12 }, (_, i) => { const g = x => '00:00:' + x.toFixed(3).padStart(6, '0').replace('.', ','); return `${i + 1}\n${g(i * 4 + 1 + d)} --> ${g(i * 4 + 3 + d)}\n${chu} ${i + 1}\n`; }).join('\n');
+const tep = (p, ten, chu) => p.L('input[type=file]').setInputFiles({ name: ten, mimeType: '', buffer: Buffer.from(chu) });
+const chup = (p, ten) => ANH ? p.screenshot({ path: ANH + '/' + ten + '.png' }) : 0;
+const trangThai = (p, f) => p.evaluate(`(()=>{const s=__trinhPhat.trangThai;return ${f}})()`);
+const dong2 = p => p.evaluate(() => [...document.querySelector('tp-lop').shadowRoot.querySelectorAll('.pd p')].map(x => x.hidden ? '' : x.textContent));
+p = await trang('/dai', true); await mo(p); await tep(p, 'en.srt', srt2('Line')); await cho(200); await p.V('(v.pause(),v.currentTime=9.5,1)');
+await moPD(p); const [chon2] = await Promise.all([p.waitForEvent('filechooser'), muc(p, 'Mở file cho dòng thứ hai').tap()]); await chon2.setFiles({ name: 'vi.srt', mimeType: '', buffer: Buffer.from(srt2('Dòng')) }); await cho(500);
+let d2 = await dong2(p); dung('Hai file: hiện cả hai dòng', d2[0] === 'Line 3' && d2[1] === 'Dòng 3', d2); await chup(p, '31-haidong');
+await moPD(p); await chup(p, '33-bangpd'); await p.L('[aria-label="Tăng Độ trễ dòng hai"]').evaluate(b => { for (let i = 0; i < 8; i++) b.click(); }); await cho(300); d2 = await dong2(p); dung('Độ trễ riêng cho dòng hai', d2[0] === 'Line 3' && d2[1] === '', d2);
+await p.L('[aria-label="Giảm Độ trễ dòng hai"]').evaluate(b => { for (let i = 0; i < 8; i++) b.click(); });
+const day = () => p.evaluate(() => document.querySelector('tp-lop').shadowRoot.querySelector('.pd').getBoundingClientRect().bottom); const y0 = await day(); await p.L('[aria-label="Tăng Độ cao"]').evaluate(b => { for (let i = 0; i < 8; i++) b.click(); }); await cho(400);
+dung('Nâng độ cao thì chữ lên', y0 - await day() > 100, [y0, await day()]); await muc(p, 'Nền tối').tap(); await cho(200); dung('Bật nền sau chữ', await p.L('.pd.nen').count() === 1); await p.L('[aria-label="Đóng bảng"]').tap(); await cho(200); await chup(p, '34-nen');
+await moPD(p); await muc(p, 'Dòng hai: vi.srt').tap(); await cho(300); d2 = await dong2(p); dung('Bấm lại thì bỏ dòng hai', d2[0] === 'Line 3' && d2[1] === '', d2); await muc(p, 'Dòng hai: vi.srt').tap();
+await muc(p, 'Tắt phụ đề').tap(); await cho(300); d2 = await dong2(p); dung('Tắt phụ đề là tắt cả hai dòng', !d2[0] && !d2[1], d2);
+dung('Hai dòng: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
+p = await trang('/track', true); await p.V("(v.textTracks[0].mode='showing',1)"); await mo(p); await p.V('(v.pause(),v.currentTime=9,1)'); await cho(300); await moPD(p);
+{ const [c] = await Promise.all([p.waitForEvent('filechooser'), muc(p, 'Mở file cho dòng thứ hai').tap()]); await c.setFiles({ name: 'vi.srt', mimeType: '', buffer: Buffer.from(srt2('Dòng')) }); } await cho(500); await p.V('(v.currentTime=9.5,1)'); await cho(300);
+d2 = await dong2(p); dung('Phụ đề trình duyệt vẽ + file: tự vẽ cả hai, không đè nhau', d2[0] === 'T2' && d2[1] === 'Dòng 3' && await p.V('v.textTracks[0].mode') === 'hidden', d2);
+await moPD(p); await muc(p, 'Dòng hai: vi.srt').tap(); await cho(400); dung('Bỏ dòng hai: trả chữ về cho trình duyệt vẽ', await p.V('v.textTracks[0].mode') === 'showing' && (await dong2(p)).join('') === '');
+await p.L('input[type=file]').setInputFiles([]).catch(() => {}); await p.evaluate(() => __trinhPhat.napPhuDe(new File(['1\n00:00:08,000 --> 00:00:12,000\nViệt'], 'v.srt'), true)); await cho(300); await moPD(p); await muc(p, 'Dòng hai: Anh').tap(); await cho(400); d2 = await dong2(p); dung('File làm dòng chính, phụ đề của trang làm dòng hai', d2[0] === 'Việt' && d2[1] === 'T2', d2);
+await p.evaluate(() => __trinhPhat.dong()); await cho(300); dung('Đóng: trả phụ đề của trang về như cũ', await p.V('v.textTracks[0].mode') === 'showing'); await p.close();
+
+// 3m. Hẹn giờ tắt
+const henGio = async p => { if (!await p.L('.bang').isVisible()) { await bam(p, 'Hẹn giờ tắt'); await cho(200); } };
+p = await trang('/dai', true); await mo(p); await p.V('(v.play(),1)'); await henGio(p); await p.L('.ds button').filter({ hasText: '30 phút' }).tap(); await cho(200);
+dung('Hẹn 30 phút: ghi giờ dừng, nút sáng', /Sẽ dừng lúc \d\d:\d\d/.test(await p.L('.bang').textContent()) && await p.L('[aria-label^="Hẹn giờ"].bat').count() === 1); await chup(p, '38-hen'); await p.L('[aria-label="Đóng bảng"]').tap();
+await trangThai(p, '(s.hen.luc=Date.now()+30000,1)'); await cho(400); dung('Còn 1 phút thì nhắc', /Còn 1 phút/.test(await p.L('.bao').textContent())); await trangThai(p, '(s.hen.luc=Date.now()+500,1)'); await cho(1300);
+dung('Tới giờ: dừng, thoát toàn màn hình, báo', await p.V('v.paused') && await p.evaluate(() => !document.fullscreenElement) && /hẹn giờ/.test(await p.locator('tp-nut .tin').textContent()));
+await mo(p); await p.V('(v.play(),1)'); await cho(300); dung('Mở lại xem tiếp được, hẹn giờ đã hết', !await p.V('v.paused') && await trangThai(p, 's.hen===null'));
+await trangThai(p, '(s.hen={phut:15,luc:Date.now()+1500},1)'); await p.evaluate(() => __trinhPhat.dong()); await p.V('(v.play(),1)'); await cho(3200); dung('Đóng trình phát thì hẹn giờ vẫn chạy', await p.V('v.paused'));
+await mo(p); await henGio(p); await p.L('.ds button').filter({ hasText: 'Hết video' }).tap(); await p.L('[aria-label="Đóng bảng"]').tap(); await p.V('(v.addEventListener("ended",()=>window.daHet=1),v.currentTime=v.duration-2,v.play(),1)'); await cho(3500);
+dung('Hết video thì dừng trước khi trang kịp sang tập', await p.V('v.paused&&!v.ended') && !await p.evaluate(() => window.daHet), await p.V('v.duration-v.currentTime')); dung('Hẹn giờ: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
+// Dọc 360px: thanh trên không tràn
+p = await trang('/dai', true); await p.setViewportSize({ width: 360, height: 740 }); await cho(300); await mo(p); await tep(p, 'en.srt', srt2('Line')); await cho(300); await p.V('(v.pause(),v.currentTime=9.5,1)'); await cho(300);
+dung('Dọc 360px: mọi nút nằm trong màn hình', await p.L('.tren button:visible, .duoi button:visible').evaluateAll(bs => bs.every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.width >= 40; }))); await chup(p, '39-doc'); await p.close();
+p = await trang('/dai', true); await p.setViewportSize({ width: 640, height: 340 }); await cho(300); await mo(p); await tep(p, 'en.srt', srt2('Line')); await cho(300); await p.V('(v.pause(),1)'); await cho(300);
+dung('Ngang 640px: các nút không đè nhau', await p.L('.cg button:visible').evaluateAll(bs => { const r = bs.map(b => b.getBoundingClientRect()); return r.every((a, i) => a.right <= innerWidth && r.every((c, j) => i >= j || a.right <= c.left + 1 || c.right <= a.left + 1 || a.bottom <= c.top + 1 || c.bottom <= a.top + 1)); })); await chup(p, '41-ngang640'); await p.close();
+
 // 4. Trang phát file trong máy
 p = await trang('/may', false); await p.setViewportSize({ width: 390, height: 844 });
 if (ANH) await p.screenshot({ path: ANH + '/7-may.png', fullPage: true });
@@ -458,6 +497,8 @@ await moPD(p); await muc(p, 'Tắt phụ đề').tap(); await p.evaluate(() => _
 await p.V('(v.currentTime=30,1)'); await cho(300); await p.V('(v.pause(),1)'); await cho(200);
 await p.reload(); await p.locator('#tVideo').setInputFiles([TV + '/b.webm']); await cho(700);
 t = await p.V('v.currentTime'); dung('Mở lại thì xem tiếp chỗ dở', Math.abs(t - 30) < 2, t.toFixed(1));
+await p.evaluate(() => localStorage.clear()); await p.reload(); await p.locator('#tPD').setInputFiles([{ name: 'a.vi.srt', mimeType: '', buffer: Buffer.from('1\n00:00:00,000 --> 00:00:50,000\nViệt') }, { name: 'a.en.srt', mimeType: '', buffer: Buffer.from('1\n00:00:00,000 --> 00:00:50,000\nAnh') }]); await p.locator('#tVideo').setInputFiles([TV + '/a.webm']); await cho(500); await p.locator('#nMo').tap(); await cho(700);
+d2 = await dong2(p); dung('File trong máy: tự gắn hai phụ đề .en và .vi', d2[0] === 'Anh' && d2[1] === 'Việt', d2); await p.evaluate(() => __trinhPhat.dong()); await cho(300);
 await cx.grantPermissions(['clipboard-read', 'clipboard-write']);
 await p.locator('[data-chep=us]').tap(); await cho(200); dung('Sao chép script khớp file', await p.evaluate(() => navigator.clipboard.readText()) === userscript);
 await p.locator('[data-chep=bm]').tap(); await cho(200); dung('Sao chép bookmarklet khớp file', await p.evaluate(() => navigator.clipboard.readText()) === bm);
