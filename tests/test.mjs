@@ -1,4 +1,5 @@
-// Test trên Chromium giả lập điện thoại. Chạy: node tests/test.mjs <thư mục video tạo bằng tests/tao-video.py> [thư mục node_modules có hls.js, video.js@8, plyr, shaka-player]
+// Test trên Chromium giả lập điện thoại. Chạy: node tests/test.mjs <thư mục video tạo bằng tests/tao-video.py> [thư mục node_modules có hls.js, video.js@8, plyr, shaka-player, dashjs]
+// Muốn thử cả dash.js đời cũ: npm i dashjs4@npm:dashjs@4 dashjs3@npm:dashjs@3 dashjs2@npm:dashjs@2
 import { createRequire } from 'node:module';
 import http from 'node:http'; import fs from 'node:fs'; import path from 'node:path';
 const require = createRequire(process.env.PW_DIR ? process.env.PW_DIR + '/x.js' : import.meta.url);
@@ -20,8 +21,6 @@ const KHAC = {
   '/doi': '<div class=mot><video id=m src=/a.webm playsinline style="width:400px;height:180px"></video></div><div class=hai><video id=h src=/b.webm playsinline style="width:400px;height:180px"></video></div>',
   // Như JW Player 8: màn hình xoay ngang lúc đang phát thì trang tự đưa khung của nó lên toàn màn hình
   '/jw': '<div id=jw style="position:relative;height:220px"><div class=wrap><div class=media style="height:220px"><video id=m src=/a.webm muted autoplay playsinline style="width:400px;height:200px"></video></div><div class=dk style="position:absolute;bottom:0;color:red;background:#fff">DK JW</div><div class=jw-captions style="position:absolute;bottom:20px"></div></div></div><script>window.goiJW=0;let k=0;setInterval(()=>{document.querySelector(".jw-captions").innerHTML="<div><span>Câu  thứ "+(++k%2?"nhất":"hai")+"</span></div><div>dòng dưới</div>"},700);const v=document.querySelector("video");screen.orientation.addEventListener("change",()=>{goiJW++;if(!v.paused)document.getElementById("jw").requestFullscreen()})</script>',
-  // Phụ đề trang tự vẽ: mỗi câu 3 giây, nghỉ 0,5 giây cuối
-  '/ve': '<div style="height:200px"><video id=m src=/b.webm muted playsinline style="width:400px;height:200px"></video><div class=vjs-text-track-display></div></div><script>const v=document.querySelector("video"),o=document.querySelector(".vjs-text-track-display");(function f(){const t=v.currentTime,x=t%3<2.5?"Câu số "+Math.floor(t/3):"";if(o.textContent!==x)o.textContent=x;requestAnimationFrame(f)})()</script>',
   '/track': '<video id=m src=/b.webm muted playsinline style="width:400px;height:200px"></video><script>const k=document.querySelector("video").addTextTrack("subtitles","Anh","en");k.mode="hidden";for(let i=0;i<10;i++)k.addCue(new VTTCue(i*4,i*4+3,"T"+i))</script>',
   // A: quảng cáo bật tab khi chạm (popunder), nghe ở nhiều kiểu
   '/pop': '<script>window.D={};for(const [n,o] of [["document",document],["window",window]])for(const t of ["click","pointerdown","pointerup","mousedown","touchstart","touchend"])for(const c of [true,false])o.addEventListener(t,()=>{const k=t+(c?" capture":" bubble")+" "+n;D[k]=(D[k]||0)+1},c)</script><div class=phim><video id=m src=/d.webm muted autoplay playsinline style="width:640px;height:200px"></video></div>',
@@ -36,6 +35,8 @@ const KHAC = {
   '/cl-jw': '<div id=jw style="height:200px"><video id=m muted playsinline style="width:640px;height:200px"></video></div><script src=/lib/hls.js/dist/hls.min.js></script><script>{const H=Hls;delete window.Hls;const v=document.querySelector("video"),h=new H({maxBufferLength:6});let k=0;h.loadSource("/hls/m.m3u8");h.attachMedia(v);v.play();window.jwplayer=i=>i?{}:{getContainer:()=>document.getElementById("jw"),getQualityLevels:()=>h.levels.length?[{label:"Auto"},...h.levels.map((l,i)=>({i,label:l.height+"p",width:l.width,height:l.height,bitrate:l.bitrate})).reverse()]:[],getCurrentQuality:()=>k,setCurrentQuality(x){k=x;h.nextLevel=x?3-x:-1}}}</script>',
   '/cl-vjs': '<video id=m class=video-js muted playsinline style="width:640px;height:200px"></video><script src=/lib/video.js/dist/video.min.js></script><script>{const p=videojs("m",{html5:{vhs:{overrideNative:true}}});p.src({src:"/hls/m.m3u8",type:"application/x-mpegURL"});p.muted(true);p.play()}</script>',
   '/cl-shaka': '<video id=m muted playsinline style="width:640px;height:200px"></video><script src=/lib/shaka-player/dist/shaka-player.compiled.js></script><script>(async()=>{const v=document.querySelector("video"),p=new shaka.Player();await p.attach(v);p.configure({streaming:{bufferingGoal:6,preferNativeHls:false}});await p.load("/hls/m.m3u8");v.play()})()</script>',
+  // dash.js: bản 5 đặt file ở chỗ khác bản cũ. Trang -tre tạo trình phát ở biến toàn cục để thử bản dấu trang
+  ...Object.fromEntries(['dashjs', 'dashjs4', 'dashjs3', 'dashjs2'].flatMap(k => ['', '-tre'].map(d => ['/cl-' + k + d, `<video id=m muted playsinline style="width:640px;height:200px"></video><script src=/lib/${k}/dist/${k === 'dashjs' ? 'legacy/umd/' : ''}dash.all.min.js></script><script>${d ? 'var trinh=' : 'window.ketQua='}(()=>{const p=dashjs.MediaPlayer().create();if(p.updateSettings){const s=p.getSettings().streaming,b=s.buffer||s;for(const k of ["bufferTimeDefault","stableBufferTime","bufferTimeAtTopQuality"])if(k in b)b[k]=6;p.updateSettings({streaming:s.buffer?{buffer:b}:b})}else{p.setStableBufferTime(6);p.setBufferTimeAtTopQuality(6)}p.initialize(document.querySelector("video"),"/hls/m.mpd",true);return ${d ? '{dash:p}' : '!!dashjs.MediaPlayer.events'}})()</script>`]))),
   '/cl-plyr': '<link rel=stylesheet href=/lib/plyr/dist/plyr.css><video id=m muted playsinline style="width:640px;height:200px"><source src=/a.webm type=video/webm size=720><source src=/b.webm type=video/webm size=360></video><script src=/lib/plyr/dist/plyr.min.js></script><script>new Plyr("#m",{iconUrl:"/x.svg",loadSprite:false,blankVideo:"",quality:{default:720,options:[720,360]}});document.querySelector("video").play()</script>',
   // Phần đệm mức thấp còn dài phía trước, ước tính mạng thấp: hls.js giữ hết phần đó khi đổi mức
   '/cl-ket': '<video id=m muted playsinline style="width:640px;height:200px"></video><script src=/lib/hls.js/dist/hls.min.js></script><script>{const v=document.querySelector("video"),h=new Hls({startLevel:0,maxBufferLength:40});Object.defineProperty(h,"bandwidthEstimate",{get:()=>40000});h.on("hlsManifestParsed",()=>{h.loadLevel=0});h.on("hlsFragBuffered",(e,d)=>{if(d.frag.sn===5&&h.manualLevel===0)h.loadLevel=1});h.loadSource("/hls/m.m3u8");h.attachMedia(v);v.play()}</script>',
@@ -78,7 +79,7 @@ function phucVu(q, r) {
   if (u === '/nhung') { r.writeHead(200, { 'content-type': 'text/html' }); return r.end(`<body style="margin:0"><iframe src="http://127.0.0.1:${khac.address().port}/yt" style="width:100%;height:400px;border:0"></iframe>`); }
   const f = u.startsWith('/lib/') ? path.join(TVIEN || '/khong-co', u.slice(5)) : u.startsWith('/hls/') ? path.join(TV, u) : u === '/may' ? path.join(GOC, 'phat-file.html') : path.join(TV, path.basename(u));
   if (!fs.existsSync(f)) { r.writeHead(404); return r.end(); }
-  const b = fs.readFileSync(f), m = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ''), loai = f.endsWith('.js') ? 'text/javascript' : f.endsWith('.css') ? 'text/css' : f.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : /\.(m4s|mp4)$/.test(f) ? 'video/mp4' : f.endsWith('html') ? 'text/html; charset=utf-8' : 'video/webm';
+  const b = fs.readFileSync(f), m = /bytes=(\d+)-(\d*)/.exec(q.headers.range || ''), loai = f.endsWith('.js') ? 'text/javascript' : f.endsWith('.css') ? 'text/css' : f.endsWith('.m3u8') ? 'application/vnd.apple.mpegurl' : f.endsWith('.mpd') ? 'application/dash+xml' : /\.(m4s|mp4)$/.test(f) ? 'video/mp4' : f.endsWith('html') ? 'text/html; charset=utf-8' : 'video/webm';
   if (m) { const a = +m[1], z = m[2] ? +m[2] : b.length - 1; r.writeHead(206, { 'content-type': loai, 'accept-ranges': 'bytes', 'content-range': `bytes ${a}-${z}/${b.length}`, 'content-length': z - a + 1 }); return r.end(b.subarray(a, z + 1)); }
   r.writeHead(200, { 'content-type': loai, 'accept-ranges': 'bytes', 'content-length': b.length }); r.end(b);
 }
@@ -150,10 +151,7 @@ await moUI(); await p.L('[aria-label="Tốc độ phát"]').tap(); await p.L('[d
 if (ANH) await p.screenshot({ path: ANH + '/3-tocdo.png' });
 await p.V('v.playbackRate=1'); await cho(200); dung('Chọn 1,5x và giữ nguyên khi trang đặt lại', await p.V('v.playbackRate') === 1.5);
 await p.L('[aria-label="Đóng bảng"]').tap();
-await p.V('(v.currentTime=20,1)'); await cho(300); await moUI(); await p.L('[aria-label="Lặp đoạn A-B"]').tap(); await cho(1200); await p.L('[aria-label="Lặp đoạn A-B"]').tap(); await cho(2200);
-t = await p.V('v.currentTime'); dung('Lặp A-B giữ trong đoạn', t > 19.5 && t < 24, t.toFixed(1));
-await moUI(); await p.L('[aria-label="Lặp đoạn A-B"]').tap();
-// phụ đề
+await moUI(); // phụ đề
 const srt = '1\r\n00:00:00,000 --> 00:01:00,000\r\n<i>Xin chào</i>, đây là phụ đề\r\ntiếng Việt\r\n\r\n2\r\n00:01:00,500 --> 00:01:02,000\r\nhết\r\n';
 await p.L('[aria-label="Phụ đề"]').tap();
 await p.L('input[type=file]').setInputFiles({ name: 'phim.srt', mimeType: 'application/x-subrip', buffer: Buffer.from(srt) }); await cho(500);
@@ -285,56 +283,18 @@ await p.evaluate(() => __trinhPhat.dong()); await cho(400); dung('Chạy sớm: 
 p = await trang('/yt', 'som'); await cho(500); await p.locator('tp-nut .noi').tap(); await cho(700);
 dung('Chạy sớm trên trang CSP chặt: nút hiện và mở được', await p.evaluate(() => !!document.fullscreenElement) && p.loi.length === 0, p.loi.join(' | ')); await p.close();
 
-// 3e. Lặp và nhảy theo câu phụ đề
-const srtCau = Array.from({ length: 12 }, (_, i) => { const g = x => '00:00:' + x.toFixed(3).padStart(6, '0').replace('.', ','); return `${i + 1}\n${g(i * 4 + 1)} --> ${g(i * 4 + 3)}\nCâu ${i + 1}\n\n${i + 1}\n${g(i * 4 + 1)} --> ${g(i * 4 + 3)}\nDòng Anh ${i + 1}\n`; }).join('\n');
-// Theo dõi từng khung hình để biết đoạn lặp có lấn sang chỗ khác không
-const doLap = (p, ms) => p.evaluate(ms => new Promise(k => { const v = document.querySelector('video'), h = performance.now() + ms; let n = 1e9, x = 0, vong = 0, cu = v.currentTime; (function f() { const t = v.currentTime; n = Math.min(n, t); x = Math.max(x, t); if (t < cu - 0.5) vong++; cu = t; performance.now() < h ? requestAnimationFrame(f) : k([+n.toFixed(2), +x.toFixed(2), vong]); })(); }), ms);
-const bam = (p, nhan) => p.L(`[aria-label="${nhan}"]`).evaluate(b => b.click());
-const [TRUOC, LAP, SAU] = ['Câu phụ đề trước', 'Lặp câu phụ đề này', 'Câu phụ đề sau'];
-p = await trang('/dai', true); await mo(p); await p.V('(v.play(),1)'); await cho(300);
-dung('Chưa có phụ đề thì không hiện nút câu', !await p.L('.cau').isVisible());
-await p.L('input[type=file]').setInputFiles({ name: 'cau.srt', mimeType: '', buffer: Buffer.from(srtCau) }); await cho(500);
-dung('Có phụ đề thì hiện nút câu', await p.L('.cau').isVisible());
-if (ANH) { await p.V('(v.currentTime=5.2,1)'); await cho(400); await p.screenshot({ path: ANH + '/15-cau-ngang.png' }); }
-await p.V('(v.pause(),v.currentTime=6.8,1)'); await cho(300);
-await bam(p, TRUOC); await cho(250); let cau1 = await p.V('v.currentTime'); await bam(p, TRUOC); await cho(250); let cau0 = await p.V('v.currentTime'); await bam(p, SAU); await bam(p, SAU); await cho(250); let cau3 = await p.V('v.currentTime');
-dung('Câu trước: về đầu câu này rồi câu trước nữa; câu sau: đi tiếp', Math.abs(cau1 - 5) < .1 && Math.abs(cau0 - 1) < .1 && Math.abs(cau3 - 9) < .1, [cau1, cau0, cau3]);
-dung('Song ngữ cùng lúc tính một câu', await p.L('.bao').textContent() === 'Câu 3/12' && await p.L('.pd').textContent() === 'Câu 3\nDòng Anh 3', await p.L('.bao').textContent());
-await bam(p, LAP); await p.V('(v.play(),1)'); await cho(200); let l = await doLap(p, 5200);
-dung('Lặp câu giữ đúng trong câu', l[0] >= 8.95 && l[1] <= 11.12 && l[2] >= 2, l);
-await bam(p, SAU); await cho(200); l = await doLap(p, 2800); dung('Đang lặp, sang câu sau thì lặp câu đó', l[0] >= 12.95 && l[1] <= 15.12 && l[2] >= 1, l);
-await p.evaluate(() => __trinhPhat.trangThai.lech = 1); await cho(500); l = await doLap(p, 2600); dung('Đổi độ trễ thì đoạn lặp dời theo', l[0] >= 13.9 && l[1] <= 16.12, l);
-await p.evaluate(() => { __trinhPhat.trangThai.lech = 0; __trinhPhat.trangThai.v.playbackRate = 1; }); await cho(300);
-await p.V('(v.playbackRate,1)'); await bam(p, 'Tốc độ phát'); await p.L('[data-x="2"]').evaluate(b => b.click()); await cho(300); l = await doLap(p, 2500); dung('Lặp câu ở 2x không lấn quá xa', l[1] <= 15.25 && l[2] >= 2, l); await p.L('[data-x="1"]').evaluate(b => b.click());
-await bam(p, 'Lặp đoạn A-B'); dung('Bấm A-B thì tắt lặp câu, đặt điểm A', await p.evaluate(() => { const s = __trinhPhat.trangThai; return s.cau === null && s.a != null && s.b === null; })); await bam(p, 'Lặp đoạn A-B').catch(() => {}); 
-await p.evaluate(() => { const s = __trinhPhat.trangThai; s.a = s.b = null; });
-await bam(p, LAP); await bam(p, LAP); await p.V('(v.currentTime=14,1)'); l = await doLap(p, 2000); dung('Tắt lặp thì phát tiếp bình thường', l[1] > 15.5 && l[2] === 0, l);
-await p.V('(v.pause(),v.currentTime=45.5,1)'); await cho(200); await bam(p, SAU); await cho(200); dung('Câu cuối thì báo', await p.L('.bao').textContent() === 'Đây là câu cuối cùng');
-await p.evaluate(() => __trinhPhat.dong()); await cho(500); await p.setViewportSize({ width: 360, height: 740 }); await cho(200); await mo(p); await p.V('(v.currentTime=45.5,1)'); await cho(500);
-dung('Dọc 360px: nút câu không tràn, không đè phụ đề', await p.L('.duoi button').evaluateAll(bs => bs.every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth; })) && await p.evaluate(() => { const g = document.querySelector('tp-lop').shadowRoot; return g.querySelector('.pd').getBoundingClientRect().bottom <= g.querySelector('.tg').getBoundingClientRect().top; }));
-if (ANH) await p.screenshot({ path: ANH + '/16-cau-doc.png' });
-dung('Câu phụ đề: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
-p = await trang('/track', true); await mo(p); await p.V('(v.pause(),v.currentTime=9,1)'); await cho(400); await bam(p, SAU); await cho(250);
-dung('Track có sẵn của trang cũng nhảy được', Math.abs(await p.V('v.currentTime') - 12) < .1, await p.V('v.currentTime')); await p.close();
+const bam = (p, nhan) => p.L(`[aria-label="${nhan}"]`).first().evaluate(b => b.click());
 // 3f. Tắt phụ đề do trình duyệt vẽ
 p = await trang('/track', true); await p.V("(v.textTracks[0].mode='showing',v.textTracks[0].label,1)"); await mo(p); await p.V('(v.pause(),v.currentTime=9,1)'); await cho(300);
 await moPD(p); await muc(p, 'Tắt phụ đề').tap(); await cho(300); const k1 = await p.V('v.textTracks[0].mode'); await p.V("(v.textTracks[0].mode='showing',1)"); await cho(400);
 dung('Tắt phụ đề do trình duyệt vẽ, trang bật lại cũng giữ tắt', k1 === 'hidden' && await p.V('v.textTracks[0].mode') === 'hidden');
-await p.L('[aria-label="Đóng bảng"]').tap(); await bam(p, SAU); await cho(250); dung('Đang tắt vẫn nhảy câu được', Math.abs(await p.V('v.currentTime') - 12) < .1);
+await p.L('[aria-label="Đóng bảng"]').tap();
 await p.evaluate(() => __trinhPhat.dong()); await cho(400); dung('Đóng trình phát: trả phụ đề của trang về như cũ', await p.V('v.textTracks[0].mode') === 'showing');
 await p.reload(); await cho(400); await p.V("(v.textTracks[0].mode='showing',1)"); await p.evaluate(userscript); await cho(300); await mo(p); await cho(300);
 dung('Tải lại trang vẫn nhớ đang tắt', await p.V('v.textTracks[0].mode') === 'hidden' && await p.L('.gach').count() === 1);
 await p.keyboard.press('c'); await cho(300); dung('Phím C bật lại', await p.V('v.textTracks[0].mode') === 'showing');
 dung('Tắt phụ đề: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
 p = await trang('/dai', true); await mo(p); await moPD(p); dung('Video không có phụ đề rời: nói rõ, không có nút tắt', await muc(p, 'Tắt phụ đề').count() === 0 && /nằm sẵn trong hình/.test(await p.L('.bang').textContent())); await p.close();
-p = await trang('/ve', true); await mo(p); await p.V('(v.currentTime=2.8,v.play(),1)'); await cho(7000);   // nghe câu 1, câu 2, đang ở câu 3
-await bam(p, SAU); dung('Phụ đề trang tự vẽ: chưa nghe thì báo', /đã nghe/.test(await p.L('.bao').textContent()));
-await bam(p, TRUOC); await cho(150); t = await p.V('v.currentTime'); if (t > 8) { await bam(p, TRUOC); await cho(150); t = await p.V('v.currentTime'); }
-dung('Phụ đề trang tự vẽ: lùi về câu đã nghe', Math.abs(t - 6) < .6, t.toFixed(2));
-await bam(p, LAP); await cho(200); l = await doLap(p, 5500); dung('Phụ đề trang tự vẽ: lặp câu đã nghe', l[0] >= 5.4 && l[1] <= 9 && l[2] >= 1, l);
-await bam(p, LAP); await p.V('(v.currentTime=14.8,1)'); await cho(1300); await bam(p, LAP); const cho1 = await p.L('.bao').textContent(); await cho(200); l = await doLap(p, 5500);
-dung('Lặp câu đang nghe dở: chờ hết câu rồi lặp', /Hết câu/.test(cho1) && l[0] >= 14.5 && l[1] <= 18.1 && l[2] >= 1, cho1 + ' ' + l);
-dung('Phụ đề trang tự vẽ: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
 
 // 3g. Chất lượng
 const nhanCL = async p => (await p.L('.bang .dai').allTextContents()).filter(x => !/băng thông/.test(x)), moCL = p => p.L('[aria-label="Chất lượng"]').evaluate(b => b.click());
@@ -348,7 +308,7 @@ p = await trang('/cl-jwket', 'som'); await cho(300); await mo(p); await moCL(p);
 dung('Trang không ăn lần chọn đầu: trình phát tự chọn lại, chỉ một lần nữa là đủ', goi1 === 1 && await p.evaluate(() => goi) === 2, goi1 + ' → ' + await p.evaluate(() => goi)); await cho(6000); dung('Đã lên rồi thì không gọi nữa', await p.evaluate(() => goi) === 2); await p.close();
 if (!TVIEN) console.log('  (bỏ qua test chất lượng với thư viện thật: thiếu thư mục node_modules)');
 else {
-  for (const [url, ten, kieu] of [['/cl-hls', 'hls.js giấu trong hàm, trang chỉ để tự động', 'som'], ['/cl-dau', 'hls.js có sẵn trước khi chạy dấu trang', true], ['/cl-jw', 'JW Player', 'som'], ['/cl-vjs', 'video.js', 'som'], ['/cl-shaka', 'Shaka', 'som'], ['/cl-may', 'trình duyệt tự phát .m3u8', 'som']]) {
+  for (const [url, ten, kieu] of [['/cl-hls', 'hls.js giấu trong hàm, trang chỉ để tự động', 'som'], ['/cl-dau', 'hls.js có sẵn trước khi chạy dấu trang', true], ['/cl-jw', 'JW Player', 'som'], ['/cl-vjs', 'video.js', 'som'], ['/cl-shaka', 'Shaka', 'som'], ...['dashjs', 'dashjs4', 'dashjs3', 'dashjs2'].filter(k => fs.existsSync(path.join(TVIEN, k))).flatMap(k => [['/cl-' + k, k + ' giấu trong hàm', 'som'], ['/cl-' + k + '-tre', k + ' có sẵn trước khi chạy dấu trang', true]]), ['/cl-may', 'trình duyệt tự phát .m3u8', 'som']]) {
     p = await trang(url, kieu); await cho(1500); await mo(p); await moCL(p); await cho(1500); nh = await nhanCL(p);
     dung(ten + ': liệt kê mức', nh.join() === 'Tự động,720p,360p,144p', nh.join() || await p.L('.bang').textContent());
     if (nh.length !== 4) { await p.close(); continue; }
@@ -387,7 +347,7 @@ for (const [ten, chu] of [['thuong', 'trang không can thiệp'], ['nha', 'trang
 p = await trang('/pop', 'som'); await cho(300); await p.evaluate(() => { for (const k in D) delete D[k]; }); await mo(p);
 dung('Bấm nút tròn: mở được, trang không nhận cú chạm nào', await p.evaluate(() => !!document.fullscreenElement && !Object.keys(D).length), await p.evaluate(() => Object.keys(D).join()));
 const lui = async () => { if (await p.L('.duoi').evaluate(e => e.classList.contains('an'))) { await cho(400); await p.cham(422, 60); await cho(500); } };
-await lui(); t = await p.V('v.currentTime'); await p.L('[aria-label="Tới 10 giây"]').tap(); await cho(300); const g1 = await p.V('v.currentTime') - t;
+await lui(); t = await p.V('v.currentTime'); await p.L('.duoi [aria-label="Tới 10 giây"]').tap(); await cho(300); const g1 = await p.V('v.currentTime') - t;
 await lui(); let bx = await p.L('.thanh').boundingBox(); await p.cham(bx.x + bx.width / 2, bx.y + 18); await cho(500); const g2 = await p.V('v.currentTime');
 await lui(); await p.vuot(bx.x + bx.width / 2, bx.y + 18, bx.x + bx.width / 4, bx.y + 18); await cho(500); const g3 = await p.V('v.currentTime');
 dung('Nút tới 10 giây, chạm và kéo thanh thời gian vẫn đúng', Math.abs(g1 - 10) < 1.5 && Math.abs(g2 - 200) < 12 && Math.abs(g3 - 100) < 14, [g1, g2, g3].map(x => x.toFixed(1)));
@@ -430,10 +390,8 @@ if (TVIEN) {
   dung('Băng thông nằm ngay cạnh độ phân giải', /↓ .+ · [\d,]+ MBphim .+b\/s/.test(await p.L('.bt').textContent()) && await p.L('.bt').isVisible() && await keNhau(p), await p.L('.bt').textContent());
   if (ANH) await p.screenshot({ path: ANH + '/23-bt2.png' });
   await p.L('.bt').tap(); await cho(200); dung('Bấm vào băng thông thì mở bảng', /Đã tải sẵn/.test(await p.L('.bang').textContent())); await p.L('[aria-label="Đóng bảng"]').tap();
-  await p.L('input[type=file]').setInputFiles({ name: 'cau.srt', mimeType: '', buffer: Buffer.from(srtCau) }); await cho(1200); dung('Ngang, có thêm nút câu: vẫn cạnh nhau, không tràn', await keNhau(p)); if (ANH) await p.screenshot({ path: ANH + '/24-bt3.png' });
   await p.evaluate(() => __trinhPhat.dong()); await cho(500); await p.setViewportSize({ width: 360, height: 740 }); await cho(200); await mo(p); await cho(1500); if (await p.L('.duoi').evaluate(e => e.classList.contains('an'))) { await p.cham(180, 200); await cho(500); }
   dung('Dọc 360px: vẫn cạnh nhau, không tràn', await keNhau(p)); if (ANH) await p.screenshot({ path: ANH + '/25-bt4.png' });
-  await bam(p, 'Lặp đoạn A-B'); await cho(700); await bam(p, 'Lặp đoạn A-B'); await cho(300); dung('Dọc 360px, đang lặp A-B: không tràn', await keNhau(p)); await bam(p, 'Lặp đoạn A-B');
   await moCL(p); await muc(p, 'Ẩn băng thông').tap(); await cho(300); const tat1 = await p.L('.bt').isHidden(); await p.evaluate(() => __trinhPhat.dong()); await p.reload(); await cho(1200); await mo(p); await cho(1500); dung('Tắt được và nhớ sau khi tải lại', tat1 && await p.L('.bt').isHidden());
   await p.evaluate(() => { __trinhPhat.dong(); localStorage.setItem('tp.cauhinh', '{"hienBT":false}'); }); await p.reload(); await cho(1200); await mo(p); await cho(1500); dung('Trang đã lưu cấu hình bản cũ cũng hiện sẵn', !await p.L('.bt').evaluate(e => e.hidden));
   dung('Băng thông: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
@@ -466,21 +424,24 @@ await moPD(p); await muc(p, 'Dòng hai: vi.srt').tap(); await cho(400); dung('B�
 await p.L('input[type=file]').setInputFiles([]).catch(() => {}); await p.evaluate(() => __trinhPhat.napPhuDe(new File(['1\n00:00:08,000 --> 00:00:12,000\nViệt'], 'v.srt'), true)); await cho(300); await moPD(p); await muc(p, 'Dòng hai: Anh').tap(); await cho(400); d2 = await dong2(p); dung('File làm dòng chính, phụ đề của trang làm dòng hai', d2[0] === 'Việt' && d2[1] === 'T2', d2);
 await p.evaluate(() => __trinhPhat.dong()); await cho(300); dung('Đóng: trả phụ đề của trang về như cũ', await p.V('v.textTracks[0].mode') === 'showing'); await p.close();
 
-// 3m. Hẹn giờ tắt
-const henGio = async p => { if (!await p.L('.bang').isVisible()) { await bam(p, 'Hẹn giờ tắt'); await cho(200); } };
-p = await trang('/dai', true); await mo(p); await p.V('(v.play(),1)'); await henGio(p); await p.L('.ds button').filter({ hasText: '30 phút' }).tap(); await cho(200);
-dung('Hẹn 30 phút: ghi giờ dừng, nút sáng', /Sẽ dừng lúc \d\d:\d\d/.test(await p.L('.bang').textContent()) && await p.L('[aria-label^="Hẹn giờ"].bat').count() === 1); await chup(p, '38-hen'); await p.L('[aria-label="Đóng bảng"]').tap();
-await trangThai(p, '(s.hen.luc=Date.now()+30000,1)'); await cho(400); dung('Còn 1 phút thì nhắc', /Còn 1 phút/.test(await p.L('.bao').textContent())); await trangThai(p, '(s.hen.luc=Date.now()+500,1)'); await cho(1300);
-dung('Tới giờ: dừng, thoát toàn màn hình, báo', await p.V('v.paused') && await p.evaluate(() => !document.fullscreenElement) && /hẹn giờ/.test(await p.locator('tp-nut .tin').textContent()));
-await mo(p); await p.V('(v.play(),1)'); await cho(300); dung('Mở lại xem tiếp được, hẹn giờ đã hết', !await p.V('v.paused') && await trangThai(p, 's.hen===null'));
-await trangThai(p, '(s.hen={phut:15,luc:Date.now()+1500},1)'); await p.evaluate(() => __trinhPhat.dong()); await p.V('(v.play(),1)'); await cho(3200); dung('Đóng trình phát thì hẹn giờ vẫn chạy', await p.V('v.paused'));
-await mo(p); await henGio(p); await p.L('.ds button').filter({ hasText: 'Hết video' }).tap(); await p.L('[aria-label="Đóng bảng"]').tap(); await p.V('(v.addEventListener("ended",()=>window.daHet=1),v.currentTime=v.duration-2,v.play(),1)'); await cho(3500);
-dung('Hết video thì dừng trước khi trang kịp sang tập', await p.V('v.paused&&!v.ended') && !await p.evaluate(() => window.daHet), await p.V('v.duration-v.currentTime')); dung('Hẹn giờ: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
-// Dọc 360px: thanh trên không tràn
-p = await trang('/dai', true); await p.setViewportSize({ width: 360, height: 740 }); await cho(300); await mo(p); await tep(p, 'en.srt', srt2('Line')); await cho(300); await p.V('(v.pause(),v.currentTime=9.5,1)'); await cho(300);
-dung('Dọc 360px: mọi nút nằm trong màn hình', await p.L('.tren button:visible, .duoi button:visible').evaluateAll(bs => bs.every(b => { const r = b.getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.width >= 40; }))); await chup(p, '39-doc'); await p.close();
-p = await trang('/dai', true); await p.setViewportSize({ width: 640, height: 340 }); await cho(300); await mo(p); await tep(p, 'en.srt', srt2('Line')); await cho(300); await p.V('(v.pause(),1)'); await cho(300);
-dung('Ngang 640px: các nút không đè nhau', await p.L('.cg button:visible').evaluateAll(bs => { const r = bs.map(b => b.getBoundingClientRect()); return r.every((a, i) => a.right <= innerWidth && r.every((c, j) => i >= j || a.right <= c.left + 1 || c.right <= a.left + 1 || a.bottom <= c.top + 1 || c.bottom <= a.top + 1)); })); await chup(p, '41-ngang640'); await p.close();
+// 3m. Bản 0.8: nút tua ở góc trái dưới, đã bỏ lặp và hẹn giờ
+const oGoc = p => p.evaluate(() => { const g = document.querySelector('tp-lop').shadowRoot, r = s => g.querySelector(s).getBoundingClientRect(), a = r('.duoi [aria-label="Lùi 10 giây"]'), b = r('.duoi [aria-label="Tới 10 giây"]');
+  return { goc: a.left <= 14 && innerHeight - a.bottom <= 14 && Math.abs(b.left - a.right) < 1 && Math.abs(a.top - b.top) < 1, to: Math.min(a.width, a.height, b.width, b.height) }; });
+// Nút không tràn, không đè nhau, phụ đề nằm trên thanh thời gian
+const gonGang = p => p.evaluate(() => { const g = document.querySelector('tp-lop').shadowRoot, r = [...g.querySelectorAll('.tren button, .giua button, .duoi button')].map(b => b.getBoundingClientRect()).filter(x => x.width);
+  const sai = r.filter((a, i) => a.left < 0 || a.right > innerWidth + .5 || r.some((c, j) => i < j && a.right > c.left + 1 && c.right > a.left + 1 && a.bottom > c.top + 1 && c.bottom > a.top + 1)).length;
+  const pd = g.querySelector('.pd').getBoundingClientRect(); return [sai, pd.height > 0 && pd.bottom <= g.querySelector('.tg').getBoundingClientRect().top].join(); });
+const url08 = TVIEN ? '/ng-hls' : '/dai';   // có thư viện thì thử với dòng băng thông, là lúc chật nhất
+for (const [w, h, ten] of [[360, 740, 'dọc 360px'], [320, 640, 'dọc 320px'], [560, 700, 'dọc 560px'], [561, 320, 'ngang 561px'], [640, 340, 'ngang 640px'], [844, 390, 'ngang 844px']]) {
+  p = await trang(url08, 'som'); await p.setViewportSize({ width: w, height: h }); await cho(800); await mo(p); await tep(p, 'en.srt', srt2('Line')); await cho(1800);
+  await p.V('(v.playbackRate,1)'); await bam(p, 'Tốc độ phát'); await p.L('[data-x="1.25"]').evaluate(b => b.click()); await bam(p, 'Đóng bảng'); await p.V('(v.pause(),v.currentTime=9.5,1)'); await cho(700);
+  const o = await oGoc(p), gg = await gonGang(p); dung('Nút tua góc trái dưới, đủ to để bấm: ' + ten, o.goc && o.to >= 44, JSON.stringify(o)); dung('Không tràn, không đè nhau, phụ đề trên thanh thời gian: ' + ten, gg === '0,true', gg); await chup(p, '40-' + w); await p.close();
+}
+p = await trang('/dai', true); await mo(p); await p.V('(v.pause(),v.currentTime=100,1)'); await cho(300);
+for (let i = 0; i < 3; i++) { await p.L('.duoi [aria-label="Tới 10 giây"]').tap(); await cho(120); } const tu1 = await p.L('.bao').textContent(), tu2 = await p.V('v.currentTime');
+await p.L('.duoi [aria-label="Lùi 10 giây"]').tap(); await cho(200); const tu3 = await p.V('v.currentTime'); dung('Bấm liền ba lần cộng dồn, rồi lùi', tu1 === '+30 giây' && Math.abs(tu2 - 130) < .2 && Math.abs(tu3 - 120) < .2, [tu1, tu2, tu3]);
+dung('Hai nút tua ở giữa vẫn còn', await p.L('.giua [aria-label$="10 giây"]').count() === 2); dung('Không còn nút lặp, câu, hẹn giờ', await p.L('button').evaluateAll(bs => !bs.some(b => /A-B|[Cc]âu|Lặp|Hẹn/.test(b.textContent + b.getAttribute('aria-label')))));
+await p.V('(v.currentTime=50,v.play(),1)'); await cho(1500); t = await p.V('v.currentTime'); dung('Phát bình thường sau khi bỏ lặp', t > 51 && t < 53, t.toFixed(1)); dung('Nút tua: không lỗi console', p.loi.length === 0, p.loi.join(' | ')); await p.close();
 
 // 4. Trang phát file trong máy
 p = await trang('/may', false); await p.setViewportSize({ width: 390, height: 844 });

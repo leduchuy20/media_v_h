@@ -49,8 +49,7 @@
     <tr><td>Vuốt ngang</td><td>Tua, thả tay mới nhảy tới</td></tr>
     <tr><td>Vuốt dọc bên trái / phải</td><td>Độ sáng / âm lượng</td></tr>
     <tr><td>Chụm hoặc xoè hai ngón</td><td>Vừa khung hoặc lấp đầy màn hình</td></tr>
-    <tr><td>‹ Câu, Lặp câu, Câu ›</td><td>Hiện khi có phụ đề: nghe lại, lặp hoặc sang câu khác. Khi đang lặp, bấm sang câu nào thì lặp câu đó</td></tr>
-    <tr><td>Nút đồng hồ ở thanh trên</td><td>Hẹn giờ tắt: sau 15 đến 60 phút, hoặc khi hết video đang xem</td></tr>
+    <tr><td>Hai nút tua ở góc trái dưới</td><td>Lùi / tới 10 giây, bấm tiếp để cộng dồn, giống hai nút ở giữa</td></tr>
     <tr><td>Nút 720p, 1080p… ở thanh dưới</td><td>Đổi chất lượng khi xem trên web, và xem phim đang ăn bao nhiêu băng thông</td></tr>
     <tr><td>Nút phụ đề ở thanh trên</td><td>Tắt hoặc hiện phụ đề, đổi nguồn, thêm dòng thứ hai (Anh kèm Việt), chỉnh cỡ, độ cao và nền chữ. Trang nhớ lựa chọn tắt cho lần sau</td></tr>
     <tr><td>Giữ nút tròn trên trang web</td><td>Danh sách video, dùng khi mở nhầm video hoặc muốn ẩn nút ở trang đó</td></tr>
@@ -104,7 +103,7 @@
     if (k < 0 || k >= ds.length) { TP.bao(k < 0 ? 'Đây là video đầu' : 'Đây là video cuối'); return; }
     luu(); i = k; const f = ds[k];
     if (url) URL.revokeObjectURL(url);
-    TP.xoaPhuDe(); TP.trangThai.a = TP.trangThai.b = null;
+    TP.xoaPhuDe();
     v.dataset.ten = f.name; v.src = url = URL.createObjectURL(f);
     $('man').hidden = $('nMo').hidden = false;
     const t = doc(khoa(f));

@@ -1,6 +1,6 @@
 # Trình phát video cho trình duyệt Android
 
-Phủ một bộ điều khiển riêng lên video của trang web: tua bằng cử chỉ, tốc độ 0,25x đến 4x, phụ đề `.srt`/`.vtt` (hiện được hai dòng cùng lúc, ví dụ Anh và Việt), lặp đoạn A-B, lặp và nhảy theo câu phụ đề, đổi chất lượng, xem băng thông, hẹn giờ tắt, khoá màn hình. Phát ngay trên trang, không tách link video.
+Phủ một bộ điều khiển riêng lên video của trang web: tua bằng cử chỉ, tốc độ 0,25x đến 4x, phụ đề `.srt`/`.vtt` (hiện được hai dòng cùng lúc, ví dụ Anh và Việt), đổi chất lượng, xem băng thông, khoá màn hình. Phát ngay trên trang, không tách link video.
 
 ## Cài
 - **Edge, Vivaldi:** cài Tampermonkey, rồi mở [trinh-phat.user.js](https://raw.githubusercontent.com/leduchuy20/media_v_h/main/trinh-phat.user.js) và bấm Cài đặt. Bản mới tự cập nhật.

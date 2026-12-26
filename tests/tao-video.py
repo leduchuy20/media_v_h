@@ -1,5 +1,5 @@
 """Tạo video thử cho tests/test.mjs. Cần ffmpeg. Chạy: python tests/tao-video.py <thư mục>
-a, b (60 giây), c (6 giây), d (400 giây) và hls/ (luồng 144p, 360p, 720p)."""
+a, b (60 giây), c (6 giây), d (400 giây) và hls/ (luồng 144p, 360p, 720p, có cả danh sách .m3u8 và .mpd)."""
 import subprocess, sys
 from pathlib import Path
 
@@ -18,3 +18,9 @@ for cao, co, bw, _ in MUC:
        "-hls_fmp4_init_filename", "init.mp4", "-hls_segment_filename", f"{cao}/%d.m4s", f"{cao}/i.m3u8", cwd=R / "hls")
 (R / "hls/m.m3u8").write_text(dau + "".join(map(dong, MUC)), newline="\n")
 (R / "hls/mot.m3u8").write_text(dau + dong(MUC[1]), newline="\n")
+# Cùng các đoạn đó cho dash.js. Tỉ lệ khung hình giống nhau nên để chung một AdaptationSet
+(R / "hls/m.mpd").write_text('<?xml version="1.0"?>\n<MPD xmlns="urn:mpeg:dash:schema:mpd:2011" type="static" profiles="urn:mpeg:dash:profile:isoff-live:2011" mediaPresentationDuration="PT60S" minBufferTime="PT2S">'
+    '<Period><AdaptationSet contentType="video" mimeType="video/mp4" segmentAlignment="true" startWithSAP="1">'
+    '<SegmentTemplate timescale="1" duration="2" startNumber="0" initialization="$RepresentationID$/init.mp4" media="$RepresentationID$/$Number$.m4s"/>'
+    + "".join(f'<Representation id="{cao}" codecs="{ma}" bandwidth="{bw}" width="{co.split("x")[0]}" height="{co.split("x")[1]}" frameRate="12"/>' for cao, co, bw, ma in MUC)
+    + "</AdaptationSet></Period></MPD>\n", newline="\n")
